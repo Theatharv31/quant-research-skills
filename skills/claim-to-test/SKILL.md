@@ -14,7 +14,7 @@ Each untested idea taken from a source is one more trial in your search (see `se
 - **Citation and version.** Include the preprint version or journal year, and check for later corrections.
 - **Extent read.** Full text, specific sections, abstract only, or a summary by someone else. Only claim what you read.
 - **The source's exact setting:**
-  - assets and venue (spot or perps, which exchanges);
+  - assets, instrument type (cash, futures, perpetuals, options) and venues;
   - sample period and data frequency;
   - costs assumed;
   - holding horizon;
@@ -30,7 +30,7 @@ Make a table with columns **source**, **yours** and **likely effect**, covering:
 - venue and market structure;
 - period and regime;
 - horizon;
-- costs and funding;
+- costs and financing (borrow fees, futures roll, funding);
 - universe.
 
 Each difference is a reason the result may not transfer. Decide which ones the test must address.
@@ -44,7 +44,7 @@ Fix all of this before looking at your data:
   - data, universe and period, including a holdout untouched so far;
   - the primary metric and its denominator;
   - the benchmark;
-  - costs (see `perp-pnl-ledger` for funding).
+  - costs and financing (see `cost-and-turnover`; `perp-pnl-ledger` for perpetual funding).
 - **The pass/fail criterion.** For example: "clustered excess t > 2 on the holdout and the same sign in both halves".
 - **The kill criterion.** What result means you stop working on this idea.
 - **The count.** How many variants you will allow yourself, so it can be added to the trial family.

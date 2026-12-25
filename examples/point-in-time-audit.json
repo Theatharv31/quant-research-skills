@@ -2,11 +2,11 @@
   "availability": {
     "decision_time": "2025-03-01T08:00:00Z",
     "inputs": [
-      {"name": "btc_1h_close", "bar_open": "2025-03-01T07:00:00Z", "bar_seconds": 3600,
+      {"name": "idx_1h_close", "bar_open": "2025-03-01T07:00:00Z", "bar_seconds": 3600,
        "published_time": "2025-03-01T08:00:01Z", "ingested_time": "2025-03-01T08:00:03Z"},
-      {"name": "btc_4h_close", "bar_open": "2025-03-01T04:00:00Z", "bar_seconds": 14400,
+      {"name": "idx_4h_close", "bar_open": "2025-03-01T04:00:00Z", "bar_seconds": 14400,
        "published_time": "2025-03-01T08:00:01Z", "ingested_time": "2025-03-01T08:00:03Z"},
-      {"name": "btc_4h_close_prev", "bar_open": "2025-03-01T00:00:00Z", "bar_seconds": 14400,
+      {"name": "idx_4h_close_prev", "bar_open": "2025-03-01T00:00:00Z", "bar_seconds": 14400,
        "published_time": "2025-03-01T04:00:01Z", "ingested_time": "2025-03-01T04:00:03Z"},
       {"name": "funding_settled_0800", "event_time": "2025-03-01T08:00:00Z",
        "published_time": "2025-03-01T08:00:00Z", "ingested_time": "2025-03-01T08:00:00Z"},

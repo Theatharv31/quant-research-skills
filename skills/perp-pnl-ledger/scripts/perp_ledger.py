@@ -14,11 +14,11 @@ Standard library only. Timestamps: ISO 8601 with an offset, or
     "XYZ": [{"from": <ts>, "interval_seconds": 3600, "anchor": <ts>}]
   },
   "positions": [
-    {"id": "p1", "asset": "BTC", "side": "long" | "short", "qty": 0.5,
+    {"id": "p1", "asset": "AAA", "side": "long" | "short", "qty": 0.5,
      "entry_time": <ts>, "entry_price": 60000, "exit_time": <ts>, "exit_price": 61000,
      "entry_fee_bps": 4.5, "exit_fee_bps": 4.5}
   ],
-  "funding": {"BTC": [{"time": <ts>, "rate": 0.0001, "mark_price": 60500}]}
+  "funding": {"AAA": [{"time": <ts>, "rate": 0.0001, "mark_price": 60500}]}
 }
 
 Funding sign: with a positive rate longs pay and shorts receive, so the cash flow

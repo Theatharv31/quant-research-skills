@@ -86,6 +86,39 @@ class Bars(unittest.TestCase):
         # 19:00 -> 20:00 drops from 150 to 101 (the 18:00 gap blocks 17:00 -> 19:00).
         self.assertEqual([o["time"] for o in s["return_outliers"]], ["2025-01-01T20:00:00Z"])
 
+    def test_session_calendar(self):
+        # Weekday sessions, 2025-01-09 a holiday. Saturday 11th is not a session,
+        # Tuesday 14th is missing. Weekends and holidays must not count as gaps.
+        def day(d, c):
+            return {"time": f"2025-01-{d:02d}T14:30:00Z", "open": c, "high": c, "low": c,
+                    "close": c, "volume": 1.0}
+        cal = [f"2025-01-{d:02d}T14:30:00Z" for d in (6, 7, 8, 10, 13, 14, 15, 16, 17)]
+        closes = {6: 100, 7: 101, 8: 101, 10: 101, 11: 99, 13: 101, 15: 102, 16: 103, 17: 104}
+        series = [day(d, c) for d, c in closes.items()]
+        code, out, err = run_script(SKILL, SCRIPT, {"bars": {
+            "calendar": cal, "stale_run": 4, "series": {"AAA": series}}})
+        self.assertEqual(code, 0, err)
+        s = out["bars"]["AAA"]
+        self.assertEqual((s["bars_expected"], s["bars_present"]), (9, 8))
+        self.assertEqual(s["missing"], {"count": 1, "first": ["2025-01-14T14:30:00Z"]})
+        self.assertEqual(s["off_grid"]["first"], ["2025-01-11T14:30:00Z"])
+        # Thu 7th .. Mon 13th are consecutive sessions across the holiday and the weekend.
+        self.assertEqual(s["stale_runs"], [{"from": "2025-01-07T14:30:00Z", "bars": 4}])
+        # The same data on a 24/7 daily grid reports the holiday and the weekend as gaps.
+        code, out, err = run_script(SKILL, SCRIPT, {"bars": {
+            "bar_seconds": 86400, "anchor": "2025-01-06T14:30:00Z", "series": {"AAA": series}}})
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out["bars"]["AAA"]["missing"]["count"], 3)
+
+    def test_grid_and_calendar_are_exclusive(self):
+        for sec in ({"bar_seconds": 60, "calendar": ["2025-01-01T00:00:00Z", "2025-01-02T00:00:00Z"]},
+                    {"series": {"AAA": []}},
+                    {"calendar": ["2025-01-02T00:00:00Z", "2025-01-01T00:00:00Z"],
+                     "series": {"AAA": []}}):
+            code, _, err = run_script(SKILL, SCRIPT, {"bars": sec})
+            self.assertEqual(code, 2)
+            self.assertIn("calendar", err)
+
     def test_bad_bar_size(self):
         code, _, err = run_script(SKILL, SCRIPT, {"bars": {"bar_seconds": 0, "series": {}}})
         self.assertEqual(code, 2)

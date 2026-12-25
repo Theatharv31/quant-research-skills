@@ -5,7 +5,7 @@
 
 ## Situation
 
-A daily long/short book on **6 perps** over **240 days**: dollar-neutral, gross exposure 1, rebalanced to a fast-moving signal every day. The backtest reports an annualised **Sharpe of 1.2 before costs**. A realistic all-in cost for this book is about **10 bp one way**: taker fee plus half-spread plus slippage.
+A daily long/short book on **6 assets** over **240 days**: dollar-neutral, gross exposure 1, rebalanced to a fast-moving signal every day. The backtest reports an annualised **Sharpe of 1.2 before costs**. A realistic all-in cost for this book is about **10 bp one way**: taker fee plus half-spread plus slippage.
 
 ## Ask Claude
 

@@ -7,7 +7,7 @@
 
 ## Situation
 
-A widely shared post says: *"When perp funding turns deeply negative, alts bounce. Buy anything with funding below −0.05% and hold a day. Works every time."*
+A widely shared post says: *"When perp funding turns deeply negative, the market bounces. Buy anything with funding below −0.05% and hold a day. Works every time."*
 
 ## Ask Claude
 
@@ -24,21 +24,21 @@ Extent read:         full post; no backtest, sample, venue, period or costs give
 Source setting:      unspecified venue, period, universe and costs; "hold a day"
 
 ## Claim (narrowest the source supports)
-"After an 8h-equivalent funding rate below -0.05%, the same coin's perp has a positive
+"After an 8h-equivalent funding rate below -0.05%, the same asset's perp has a positive
  24h return." No effect size, costs or sample are given, so this is a hypothesis only.
 
 ## Differences from my setting
 | Dimension | Source | Mine | Likely effect |
 |---|---|---|---|
-| Venue / instrument | unknown | one venue, 40 USD-margined perps | funding levels differ by venue |
+| Venue / instrument | unknown | one venue, 40 linear perps | funding levels differ by venue |
 | Funding interval | unknown | hourly; convert to 8h-equivalent | threshold must be on the same basis |
 | Period / regime | unknown | 2022-2024 development, 2025 holdout | 2022 bear market vs 2024 bull market |
 | Costs | none | 10 bp round trip + funding paid while held | small edges may vanish |
 
 ## Test
-Hypothesis:            negative funding extremes predict positive 24h returns in that coin
+Hypothesis:            negative funding extremes predict positive 24h returns in that asset
 Competing explanations: (1) market-wide rebounds after selloffs (edge-attribution vs EW basket)
-                        (2) short squeezes that only appear on illiquid coins
+                        (2) short squeezes that only appear on illiquid assets
                         (3) look-ahead: funding print used before it was published (point-in-time-audit)
 Development:           2022-01-01 to 2024-12-31
 Holdout:               2025-01-01 to 2025-12-31, untouched until the final run

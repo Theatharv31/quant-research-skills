@@ -9,7 +9,7 @@ description: Test whether a strategy's return series is robust - serial correlat
 
 Three common ways a good-looking return series misleads:
 
-1. **Serial correlation.** Smoothed or overlapping returns make `mean / sd × √365` and the iid t-stat too large.
+1. **Serial correlation.** Smoothed or overlapping returns make `mean / sd × √(periods per year)` and the iid t-stat too large. Set `periods_per_year` for your market: about 252 for daily bars on weekday-only trading, 365 for markets that trade every day, 52 for weekly.
 2. **One period carries everything.** A three-year Sharpe of 2 can be one great year and two flat ones.
 3. **Timing luck.** A daily strategy rebalanced at 08:00 UTC is one draw. The same rule at 00:00 or 16:00 can give a very different Sharpe, and the reported hour is often the best one.
 
@@ -18,7 +18,7 @@ Use it on a per-period return series (daily is typical). Don't use it to compare
 ## 1. Prepare the inputs
 
 - **Returns:** per-period strategy returns, net of costs, with timestamps in strictly increasing order.
-- **Regime labels (optional)** must come from information known at the time, e.g. "BTC trailing 30-day return > 0". Never label a regime from the strategy's own results or from the future.
+- **Regime labels (optional)** must come from information known at the time, e.g. "market index trailing 30-day return > 0". Never label a regime from the strategy's own results or from the future.
 - **Offsets (optional):** the same rule rerun at several rebalance times, aligned on the same periods. Include every offset you ran, not just the reported one, and name the reported one in `reported_offset`.
 
 ## 2. Run it
