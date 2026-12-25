@@ -1,6 +1,6 @@
 ---
 name: selection-bias-check
-description: Decide whether a backtested strategy or signal survives the number of variants that were tried, using multiple-testing corrections (Holm, Benjamini-Hochberg, Bonferroni), the Probabilistic and Deflated Sharpe Ratios, Minimum Track Record Length, and the Probability of Backtest Overfitting (CSCV). Use when a "best" strategy was picked from many, before reporting a Sharpe ratio or a p-value as significant.
+description: Decide whether a backtested strategy or signal survives the number of variants that were tried, using multiple-testing corrections (Holm, Benjamini-Hochberg, Bonferroni), the Probabilistic and Deflated Sharpe Ratios, Minimum Track Record Length, the Probability of Backtest Overfitting (CSCV), and White's Reality Check with Romano-Wolf step-down p-values. Use when a "best" strategy was picked from many, before reporting a Sharpe ratio or a p-value as significant.
 ---
 
 # Selection-bias check
@@ -60,13 +60,27 @@ echo '{"pbo": {"n_blocks": 16, "returns": {"cfg_a": [...], "cfg_b": [...]}}}' \
 - **A single PBO is noisy.** On pure noise its median is about 0.5, but individual samples vary widely. In this repo's check over 20 noise samples it ranged from 0.19 to 0.80. A low PBO is not proof of an edge: one lucky variant can win in every split. Use PBO together with DSR, never alone.
 - **Inputs matter.** It needs every configuration, aligned on the same dates. With fewer than about 10 configurations it's coarse, and the helper warns. `n_blocks` must divide the number of rows. Trim the oldest rows and say so.
 
-## 5. Robustness that corrections cannot give
+## 5. Many strategies against a benchmark: Reality Check and Romano-Wolf
+
+When you have the return series of every variant and a benchmark, test **which** variants beat the benchmark while controlling the family-wise error rate, keeping their correlation intact:
+
+```bash
+echo '{"reality_check": {"strategies": {...}, "benchmark": [...], "n_boot": 2000, "mean_block": 10, "seed": 1}}' \
+  | python3 -I scripts/selection.py
+```
+
+- **`reality_check_p`** (White, 2000) tests whether the *best* variant beats the benchmark after accounting for the search.
+- **`romano_wolf`** (Romano & Wolf, 2005) gives a step-down adjusted p-value for every variant, so it identifies *all* variants that beat the benchmark, not only the best.
+- **Resampling.** It uses the stationary bootstrap (Politis & Romano, 1994) with geometric blocks of mean length `mean_block`. Choose a block length longer than the serial dependence in the returns.
+- **Randomness is explicit.** The seed, `n_boot` and `reality_check_mc_se` are reported. A p-value of 0 means below 1/`n_boot`. Rerun with another seed when a result is near α.
+- **Limits.** The statistics are not studentized, and the Reality Check becomes conservative when many clearly bad variants are included (Hansen, 2005). Don't pad the family, and don't drop variants after seeing them.
+
+## 6. Robustness that corrections cannot give
 
 - **Chronological holdout.** Freeze the rule before seeing new data, with a timestamped spec.
 - **Stability across sub-periods, assets and sides.** An edge that lives in one month, one coin or one regime is fragile.
-- **Dependence-aware alternatives.** For a large set of strategies compared to a benchmark, consider White's Reality Check (2000) or Hansen's SPA test (2005), run over the full family.
 
-## 6. Report
+## 7. Report
 
 State the family size and how it was counted, the correction used, the adjusted p-values or DSR, the MinTRL against the hurdle you care about, PBO if the full matrix exists, and what's left uncertain, e.g. "N between 150 and 400; DSR ranges from 0.71 to 0.86".
 
@@ -79,5 +93,8 @@ State the family size and how it was counted, the correction used, the adjusted 
 - D. Bailey, J. Borwein, M. López de Prado, Q. Zhu (2017), "The Probability of Backtest Overfitting", *Journal of Computational Finance* 20(4).
 - M. López de Prado (2018), *Advances in Financial Machine Learning*, Wiley: ch. 11–14 on backtesting and backtest statistics.
 - H. White (2000), "A Reality Check for Data Snooping", *Econometrica* 68(5).
+- J. Romano, M. Wolf (2005), "Stepwise Multiple Testing as Formalized Data Snooping", *Econometrica* 73(4).
+- J. Romano, M. Wolf (2016), "Efficient Computation of Adjusted p-Values for Resampling-Based Stepdown Multiple Testing", *Statistics & Probability Letters* 113.
+- D. Politis, J. Romano (1994), "The Stationary Bootstrap", *Journal of the American Statistical Association* 89(428).
 - P. R. Hansen (2005), "A Test for Superior Predictive Ability", *Journal of Business & Economic Statistics* 23(4).
 - C. Harvey, Y. Liu, H. Zhu (2016), "... and the Cross-Section of Expected Returns", *Review of Financial Studies* 29(1).

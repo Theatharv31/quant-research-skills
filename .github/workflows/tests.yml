@@ -34,7 +34,11 @@ jobs:
                    return-robustness:robustness:return-robustness \
                    universe-and-data-audit:audit:universe-and-data-audit \
                    trade-ledger-profile:ledger_profile:trade-ledger-profile \
-                   discovery-funnel:funnel:discovery-funnel; do
+                   discovery-funnel:funnel:discovery-funnel \
+                   discovery-funnel:funnel:discovery-funnel-sharpe-difference \
+                   selection-bias-check:selection:selection-bias-reality-check \
+                   live-vs-backtest:reconcile:live-vs-backtest \
+                   signal-decay:decay:signal-decay; do
             IFS=: read -r skill script example <<< "$s"
             python -I "skills/$skill/scripts/$script.py" < "examples/$example.json" > /dev/null
           done
@@ -45,3 +49,7 @@ jobs:
           python -I examples/generate.py robustness | cmp - examples/return-robustness.json
           python -I examples/generate.py beta | cmp - examples/edge-attribution-book-beta.json
           python -I examples/generate.py audit | cmp - examples/universe-and-data-audit.json
+          python -I examples/generate.py rc | cmp - examples/selection-bias-reality-check.json
+          python -I examples/generate.py lw | cmp - examples/discovery-funnel-sharpe-difference.json
+          python -I examples/generate.py live | cmp - examples/live-vs-backtest.json
+          python -I examples/generate.py decay | cmp - examples/signal-decay.json

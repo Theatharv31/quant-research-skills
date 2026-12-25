@@ -1,6 +1,6 @@
 ---
 name: discovery-funnel
-description: Diagnose a signal-search or rule-mining pipeline stage by stage, showing where candidates are lost and why, and test whether a discovered rule adds anything over simpler controls such as its parent rule or a single condition. Use when a search finds fewer or different rules than expected, when one side or horizon never survives, or before crediting an extra entry condition with an edge.
+description: Diagnose a signal-search or rule-mining pipeline stage by stage, showing where candidates are lost and why, and test whether a discovered rule adds anything over simpler controls such as its parent rule or a single condition. Use when a search finds fewer or different rules than expected, when one side or horizon never survives, before crediting an extra entry condition with an edge, or to test whether one strategy's Sharpe ratio is really higher than another's (Ledoit-Wolf).
 ---
 
 # Discovery funnel
@@ -66,6 +66,20 @@ For each arm the output gives the count, mean, total, and the difference in mean
 - **Welch's t assumes independent trades.** For overlapping or same-time trades it overstates significance. Use clustered inference (`edge-attribution`) for the final claim.
 - **Count each added condition as a trial** in the search family (`selection-bias-check`).
 
+### Paired return series: is B's Sharpe ratio really higher than A's?
+
+When the rule and its parent are both run as books on the **same dates**, compare their Sharpe ratios directly:
+
+```bash
+echo '{"sharpe_difference": {"a": [...rule...], "b": [...parent...], "nw_lag": 5}}' | python3 -I scripts/funnel.py
+```
+
+The test is the Ledoit & Wolf (2008) delta-method test with a Newey-West covariance. It accounts for the two series being correlated, which a naive comparison ignores, and for fat tails and serial correlation.
+
+- Read `difference`, `z` and `p_value_two_sided`. Sharpe ratios are per period: multiply the difference by √(periods per year) to annualise it. z does not change.
+- A large Sharpe gap with p > 0.05 is common on one year of daily data. Don't adopt the extra condition on the gap alone.
+- This uses a simple Bartlett kernel. Ledoit & Wolf prefer a prewhitened kernel or a studentized bootstrap in small samples, so treat borderline p-values with care.
+
 ## 4. Name the falsifier before running
 
 State what result would mean the added condition is useless, e.g. *"the rule's mean excess over its parent is below 2 bp, or its total is lower"*, and report it whether or not it happens.
@@ -84,3 +98,4 @@ Keep the original pipeline unchanged as a reference when testing a fix, and chan
 
 - B. L. Welch (1947), "The Generalization of 'Student's' Problem when Several Different Population Variances are Involved", *Biometrika* 34(1–2).
 - M. López de Prado (2018), *Advances in Financial Machine Learning*, Wiley (backtesting through a research process, not single runs).
+- O. Ledoit, M. Wolf (2008), "Robust Performance Hypothesis Testing with the Sharpe Ratio", *Journal of Empirical Finance* 15(5).

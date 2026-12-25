@@ -92,3 +92,30 @@ Here the researcher still has the daily returns of **all 24 lookback variants** 
 - **One PBO value is noisy.** Over 20 noise samples generated the same way, PBO ranged from **0.19 to 0.80** (median 0.52). This sample was chosen because it is closest to that median, not because it looks good. A single low PBO is therefore not proof of an edge. Read it with DSR and a frozen holdout.
 
 **Conclusion to report:** "With all 24 variants, PBO is 0.52 and the selected variant loses out of sample in 83% of splits. The search shows no evidence of a persistent best configuration."
+
+## Part 4: 30 variants against a benchmark. Which ones really beat it?
+
+**Input:** [`examples/selection-bias-reality-check.json`](../examples/selection-bias-reality-check.json) (synthetic, made by [`examples/generate.py`](../examples/generate.py))
+
+The researcher has 500 days of daily returns for **30 variants** of a rule and for the benchmark basket they trade against. By construction, **only `v07` has a true edge** (0.15% per day over the benchmark). The other 29 have none.
+
+> Use selection-bias-check's reality check: 30 variants against the benchmark, stationary bootstrap with mean block 10, 2,000 resamples, seed 1.
+
+```json
+"best": "v07",
+"reality_check_p": 0.0,
+"romano_wolf": [
+  {"strategy": "v07", "mean_excess_per_period": 0.00191, "p_adjusted": 0.0,   "rejected": true},
+  {"strategy": "v19", "mean_excess_per_period": 0.00085, "p_adjusted": 0.489, "rejected": false},
+  {"strategy": "v09", "mean_excess_per_period": 0.00068, "p_adjusted": 0.760, "rejected": false},
+  ...
+]
+```
+
+### How to read it
+
+- **The real edge is found.** `v07` beats the benchmark even after accounting for all 30 variants. A p of 0.0 means none of the 2,000 resamples reached its statistic, so p < 1/2,000.
+- **Luck is not.** `v19` has a naive t-stat of 1.90 against the benchmark, a one-sided p of about 0.03, which looks "significant" on its own. Its Romano-Wolf adjusted p is **0.49**. It is what the best of 29 no-edge variants looks like.
+- **Randomness is explicit.** The seed, the number of resamples and the Monte Carlo error are in the output. With seeds 1, 2 and 3, the Reality Check p was 0.0000, 0.0000 and 0.0005, `v19`'s adjusted p was 0.489, 0.481 and 0.492, and only `v07` was rejected each time. Rerun with another seed whenever a result is near α.
+
+**Conclusion to report:** "Of 30 variants, only v07 beats the benchmark at 5% family-wise error (Romano-Wolf p < 0.0005). The next best, v19 (naive t 1.90), is consistent with luck (adjusted p 0.49)."

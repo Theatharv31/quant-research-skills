@@ -81,5 +81,58 @@ class Controls(unittest.TestCase):
         self.assertIn("baseline", err)
 
 
+A_SERIES = [0.01 * math.sin(1.3 * i) + 0.002 * math.cos(0.7 * i) + 0.001 for i in range(60)]
+B_SERIES = [0.012 * math.sin(1.3 * i + 0.4) + 0.0005 for i in range(60)]
+
+
+def lw_by_hand(a, b):
+    """Independent lag-0 computation of the Ledoit-Wolf delta-method z."""
+    n = len(a)
+    ma, mb = sum(a) / n, sum(b) / n
+    ga, gb = sum(x * x for x in a) / n, sum(x * x for x in b) / n
+    sa, sb = math.sqrt(ga - ma * ma), math.sqrt(gb - mb * mb)
+    grad = [ga / sa ** 3, -gb / sb ** 3, -ma / (2 * sa ** 3), mb / (2 * sb ** 3)]
+    # gradient . y_t is a scalar series; its variance (lag 0) gives grad' Psi grad
+    z = [sum(g * y for g, y in zip(grad, (x - ma, w - mb, x * x - ga, w * w - gb)))
+         for x, w in zip(a, b)]
+    var = sum(v * v for v in z) / n / n
+    return ma / sa - mb / sb, math.sqrt(var)
+
+
+class SharpeDifference(unittest.TestCase):
+    def test_lag_zero_matches_hand_computation(self):
+        code, out, err = run_script(SKILL, SCRIPT, {"sharpe_difference": {
+            "a": A_SERIES, "b": B_SERIES, "nw_lag": 0}})
+        self.assertEqual(code, 0, err)
+        s = out["sharpe_difference"]
+        diff, se = lw_by_hand(A_SERIES, B_SERIES)
+        self.assertAlmostEqual(s["difference"], diff, places=12)
+        self.assertAlmostEqual(s["se"], se, places=12)
+        self.assertAlmostEqual(s["z"], diff / se, places=9)
+
+    def test_identical_series_have_no_difference(self):
+        code, out, err = run_script(SKILL, SCRIPT, {"sharpe_difference": {
+            "a": A_SERIES, "b": list(A_SERIES)}})
+        self.assertEqual(code, 0, err)
+        s = out["sharpe_difference"]
+        self.assertEqual(s["difference"], 0.0)
+        self.assertTrue(s["z"] is None or abs(s["z"]) < 1e-6)
+        self.assertAlmostEqual(s["correlation"], 1.0)
+
+    def test_clear_improvement_is_significant(self):
+        better = [x + 0.004 for x in A_SERIES]
+        code, out, err = run_script(SKILL, SCRIPT, {"sharpe_difference": {
+            "a": better, "b": A_SERIES, "nw_lag": 3}})
+        self.assertEqual(code, 0, err)
+        self.assertGreater(out["sharpe_difference"]["z"], 3)
+        self.assertLess(out["sharpe_difference"]["p_value_two_sided"], 0.01)
+
+    def test_lengths_must_match(self):
+        code, _, err = run_script(SKILL, SCRIPT, {"sharpe_difference": {
+            "a": A_SERIES, "b": B_SERIES[:-1]}})
+        self.assertEqual(code, 2)
+        self.assertIn("same length", err)
+
+
 if __name__ == "__main__":
     unittest.main()
