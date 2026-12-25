@@ -1,6 +1,6 @@
 ---
 name: selection-bias-check
-description: Decide whether a backtested strategy or signal survives the number of variants that were tried, using multiple-testing corrections (Holm, Benjamini-Hochberg, Bonferroni) and the Probabilistic and Deflated Sharpe Ratios. Use when a "best" strategy was picked from many, before reporting a Sharpe ratio or a p-value as significant.
+description: Decide whether a backtested strategy or signal survives the number of variants that were tried, using multiple-testing corrections (Holm, Benjamini-Hochberg, Bonferroni), the Probabilistic and Deflated Sharpe Ratios, Minimum Track Record Length, and the Probability of Backtest Overfitting (CSCV). Use when a "best" strategy was picked from many, before reporting a Sharpe ratio or a p-value as significant.
 ---
 
 # Selection-bias check
@@ -41,16 +41,34 @@ echo '{"sharpe": {"returns": [...], "n_trials": 200, "sr_variance": 0.0009}}' \
 - **PSR** is the probability that the true Sharpe exceeds a benchmark, given the sample length, skewness and kurtosis (Bailey & López de Prado, 2012). Negative skew and fat tails lower it.
 - **DSR** is the PSR measured against the Sharpe ratio you would expect from the *best of N unskilled trials* (Bailey & López de Prado, 2014). `sr_variance` is the variance of the per-period Sharpe ratios across all N trials, and must be computed from those trials, not guessed.
 - If N is unknown, report DSR for a range of plausible N and say which one you believe.
+- **Minimum Track Record Length** (`min_trl`) is the number of observations needed for PSR to reach the confidence level (default 0.95, `min_trl_confidence`). `min_trl_vs_sr0` uses the deflated hurdle instead of SR*. If the track record you have is shorter, the honest answer is "not enough data yet", not "no edge".
 
-## 4. Robustness that corrections cannot give
+## 4. Full matrix of variants: probability of backtest overfitting
+
+When you still have the return series of **every** configuration tried, test the search itself:
+
+```bash
+echo '{"pbo": {"n_blocks": 16, "returns": {"cfg_a": [...], "cfg_b": [...]}}}' \
+  | python3 -I scripts/selection.py
+```
+
+- **How it works.** The rows are cut into `n_blocks` contiguous blocks. For each of the C(S, S/2) ways to use half the blocks as in-sample, the in-sample best configuration is ranked out-of-sample. **PBO** is the share of splits where it lands at or below the out-of-sample median (Bailey, Borwein, López de Prado & Zhu, 2017). It involves no randomness.
+- **Read with it:**
+  - `prob_oos_loss`: how often the in-sample winner loses money out of sample.
+  - `degradation_slope`: a negative slope means a better in-sample score predicts a worse out-of-sample one.
+  - `most_selected`: whether one configuration wins consistently or the winner changes every split.
+- **A single PBO is noisy.** On pure noise its median is about 0.5, but individual samples vary widely. In this repo's check over 20 noise samples it ranged from 0.19 to 0.80. A low PBO is not proof of an edge: one lucky variant can win in every split. Use PBO together with DSR, never alone.
+- **Inputs matter.** It needs every configuration, aligned on the same dates. With fewer than about 10 configurations it's coarse, and the helper warns. `n_blocks` must divide the number of rows. Trim the oldest rows and say so.
+
+## 5. Robustness that corrections cannot give
 
 - **Chronological holdout.** Freeze the rule before seeing new data, with a timestamped spec.
 - **Stability across sub-periods, assets and sides.** An edge that lives in one month, one coin or one regime is fragile.
 - **Dependence-aware alternatives.** For a large set of strategies compared to a benchmark, consider White's Reality Check (2000) or Hansen's SPA test (2005), run over the full family.
 
-## 5. Report
+## 6. Report
 
-State the family size and how it was counted, the correction used, the adjusted p-values or DSR, and what's left uncertain, e.g. "N between 150 and 400; DSR ranges from 0.71 to 0.86".
+State the family size and how it was counted, the correction used, the adjusted p-values or DSR, the MinTRL against the hurdle you care about, PBO if the full matrix exists, and what's left uncertain, e.g. "N between 150 and 400; DSR ranges from 0.71 to 0.86".
 
 ## References
 
@@ -58,6 +76,8 @@ State the family size and how it was counted, the correction used, the adjusted 
 - Y. Benjamini, Y. Hochberg (1995), "Controlling the False Discovery Rate", *JRSS B* 57(1).
 - D. Bailey, M. López de Prado (2012), "The Sharpe Ratio Efficient Frontier", *Journal of Risk* 15(2).
 - D. Bailey, M. López de Prado (2014), "The Deflated Sharpe Ratio", *Journal of Portfolio Management* 40(5).
+- D. Bailey, J. Borwein, M. López de Prado, Q. Zhu (2017), "The Probability of Backtest Overfitting", *Journal of Computational Finance* 20(4).
+- M. López de Prado (2018), *Advances in Financial Machine Learning*, Wiley: ch. 11–14 on backtesting and backtest statistics.
 - H. White (2000), "A Reality Check for Data Snooping", *Econometrica* 68(5).
 - P. R. Hansen (2005), "A Test for Superior Predictive Ability", *Journal of Business & Economic Statistics* 23(4).
 - C. Harvey, Y. Liu, H. Zhu (2016), "... and the Cross-Section of Expected Returns", *Review of Financial Studies* 29(1).

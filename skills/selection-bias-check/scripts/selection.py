@@ -21,6 +21,23 @@ Standard library only. Sections (all optional, at least one required):
         PSR(SR*) = Phi((SR - SR*) * sqrt(T - 1) / sqrt(1 - g3*SR + (g4 - 1)/4 * SR^2))
     Deflated Sharpe Ratio (Bailey and Lopez de Prado, 2014): PSR evaluated at
         SR0 = sqrt(V) * ((1 - gamma) * Phi^-1(1 - 1/N) + gamma * Phi^-1(1 - 1/(N e)))
+    Minimum Track Record Length (Bailey and Lopez de Prado, 2012): the number of
+    observations at which PSR(SR*) reaches the confidence level c,
+        MinTRL = 1 + (1 - g3*SR + (g4 - 1)/4 * SR^2) * (Phi^-1(c) / (SR - SR*))^2
+    Undefined (null) when SR <= SR*. Optional "min_trl_confidence" (default 0.95).
+
+"pbo": {"returns": {"cfg_a": [...], "cfg_b": [...], ...}, "n_blocks": 16}
+    Probability of Backtest Overfitting by combinatorially symmetric cross-
+    validation (Bailey, Borwein, Lopez de Prado and Zhu, 2017). Every
+    configuration that was tried, each with the same T per-period returns in
+    time order. Rows are cut into n_blocks contiguous blocks of equal size
+    (T must be divisible by n_blocks). For each of the C(S, S/2) ways to pick
+    half the blocks as in-sample, the configuration with the best in-sample
+    Sharpe ratio is ranked by out-of-sample Sharpe among all N (average rank
+    for ties, 1 = worst): w = rank / (N + 1), lambda = ln(w / (1 - w)).
+    PBO = share of splits with lambda <= 0, i.e. the in-sample winner is at or
+    below the out-of-sample median. In-sample ties go to the first name in
+    sorted order. No randomness is involved.
 """
 
 from __future__ import annotations
@@ -28,6 +45,7 @@ from __future__ import annotations
 import json
 import math
 import sys
+from itertools import combinations
 from statistics import NormalDist
 
 EULER_GAMMA = 0.5772156649015329
@@ -135,8 +153,13 @@ def sharpe_section(section: dict) -> dict:
         raise ValueError("sharpe.kurtosis must be >= 1 (non-excess; normal = 3)")
 
     sr_star = _finite(section.get("sr_benchmark", 0.0), "sharpe.sr_benchmark")
+    conf = _finite(section.get("min_trl_confidence", 0.95), "sharpe.min_trl_confidence")
+    if not 0.5 < conf < 1:
+        raise ValueError("sharpe.min_trl_confidence must be in (0.5, 1)")
     out = {"source": source, **stats, "sr_benchmark": sr_star,
-           "psr": psr(stats["sr"], sr_star, n_obs, stats["skew"], stats["kurtosis"])}
+           "psr": psr(stats["sr"], sr_star, n_obs, stats["skew"], stats["kurtosis"]),
+           "min_trl_confidence": conf,
+           "min_trl": min_trl(stats["sr"], sr_star, stats["skew"], stats["kurtosis"], conf)}
 
     if "n_trials" in section or "sr_variance" in section:
         n_trials = section.get("n_trials")
@@ -151,7 +174,105 @@ def sharpe_section(section: dict) -> dict:
             "sr_variance": var,
             "sr0_expected_max": sr0,
             "dsr": psr(stats["sr"], sr0, n_obs, stats["skew"], stats["kurtosis"]),
+            "min_trl_vs_sr0": min_trl(stats["sr"], sr0, stats["skew"], stats["kurtosis"], conf),
         })
+    for key in ("min_trl", "min_trl_vs_sr0"):
+        if out.get(key) is not None:
+            out[key] = {"n_obs_required": out[key], "n_obs_available": n_obs,
+                        "sufficient": n_obs >= out[key]}
+    return out
+
+
+def min_trl(sr: float, sr_star: float, skew: float, kurt: float, conf: float):
+    if sr <= sr_star:
+        return None
+    denom = 1.0 - skew * sr + (kurt - 1.0) / 4.0 * sr * sr
+    if denom <= 0:
+        raise ValueError("MinTRL variance term is not positive; check skew, kurtosis and SR units")
+    return 1.0 + denom * (_N.inv_cdf(conf) / (sr - sr_star)) ** 2
+
+
+def pbo_section(section: dict) -> dict:
+    raw = section.get("returns")
+    if not isinstance(raw, dict) or len(raw) < 2:
+        raise ValueError("pbo.returns must be an object with at least 2 configurations")
+    names = sorted(raw)
+    series = []
+    for name in names:
+        xs = raw[name]
+        if not isinstance(xs, list):
+            raise ValueError(f"pbo.returns[{name!r}] must be a list")
+        series.append([_finite(x, f"pbo.returns[{name!r}][]") for x in xs])
+    t_len = len(series[0])
+    if any(len(s) != t_len for s in series):
+        raise ValueError("pbo.returns: every configuration needs the same number of returns")
+    s_blocks = section.get("n_blocks", 16)
+    if isinstance(s_blocks, bool) or not isinstance(s_blocks, int) or s_blocks < 2 \
+            or s_blocks % 2 or s_blocks > 16:
+        raise ValueError("pbo.n_blocks must be an even integer from 2 to 16")
+    if t_len % s_blocks:
+        raise ValueError(f"pbo: {t_len} returns are not divisible into {s_blocks} equal blocks; "
+                         "trim the oldest rows and say so")
+    size = t_len // s_blocks
+    if size < 2:
+        raise ValueError("pbo: each block needs at least 2 returns")
+    n_cfg = len(names)
+
+    # Per configuration and block: (sum, sum of squares). Sharpe from pooled sums.
+    blocks = [[(sum(s[b * size:(b + 1) * size]), sum(x * x for x in s[b * size:(b + 1) * size]))
+               for b in range(s_blocks)] for s in series]
+    totals = [(sum(b[0] for b in cfg), sum(b[1] for b in cfg)) for cfg in blocks]
+    half = t_len // 2
+
+    def sharpe(s1, s2, name):
+        mean = s1 / half
+        var = (s2 - half * mean * mean) / (half - 1)
+        if var <= 0:
+            raise ValueError(f"pbo: configuration {name!r} has zero variance on a split")
+        return mean / math.sqrt(var)
+
+    lambdas, is_sel, oos_sel, chosen = [], [], [], {}
+    for combo in combinations(range(s_blocks), s_blocks // 2):
+        is_sr, oos_sr = [], []
+        for k, cfg in enumerate(blocks):
+            a = sum(cfg[b][0] for b in combo)
+            q = sum(cfg[b][1] for b in combo)
+            is_sr.append(sharpe(a, q, names[k]))
+            oos_sr.append(sharpe(totals[k][0] - a, totals[k][1] - q, names[k]))
+        best = 0
+        for k in range(1, n_cfg):
+            if is_sr[k] > is_sr[best]:
+                best = k
+        target = oos_sr[best]
+        below = sum(1 for v in oos_sr if v < target)
+        ties = sum(1 for v in oos_sr if v == target) - 1
+        rank = 1 + below + ties / 2
+        w = rank / (n_cfg + 1)
+        lambdas.append(math.log(w / (1 - w)))
+        is_sel.append(is_sr[best])
+        oos_sel.append(target)
+        chosen[names[best]] = chosen.get(names[best], 0) + 1
+
+    n_splits = len(lambdas)
+    mx, my = sum(is_sel) / n_splits, sum(oos_sel) / n_splits
+    sxx = sum((x - mx) ** 2 for x in is_sel)
+    slope = sum((x - mx) * (y - my) for x, y in zip(is_sel, oos_sel)) / sxx if sxx > 0 else None
+    ordered = sorted(lambdas)
+    mid = n_splits // 2
+    median = ordered[mid] if n_splits % 2 else (ordered[mid - 1] + ordered[mid]) / 2
+    top = sorted(chosen.items(), key=lambda kv: (-kv[1], kv[0]))[:5]
+    out = {
+        "n_configs": n_cfg, "n_obs": t_len, "n_blocks": s_blocks, "n_splits": n_splits,
+        "pbo": sum(1 for v in lambdas if v <= 0) / n_splits,
+        "lambda_median": median,
+        "prob_oos_loss": sum(1 for v in oos_sel if v < 0) / n_splits,
+        "selected_is_sharpe_mean": mx,
+        "selected_oos_sharpe_mean": my,
+        "degradation_slope": slope,
+        "most_selected": [{"config": k, "splits": v} for k, v in top],
+    }
+    if n_cfg < 10:
+        out["warning"] = "fewer than 10 configurations: PBO is coarse and unstable"
     return out
 
 
@@ -165,8 +286,10 @@ def main() -> int:
             out["pvalues"] = adjust_pvalues(payload["pvalues"])
         if "sharpe" in payload:
             out["sharpe"] = sharpe_section(payload["sharpe"])
+        if "pbo" in payload:
+            out["pbo"] = pbo_section(payload["pbo"])
         if not out:
-            raise ValueError("provide a 'pvalues' and/or 'sharpe' section")
+            raise ValueError("provide at least one of 'pvalues', 'sharpe' or 'pbo'")
     except (ValueError, TypeError) as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return 2

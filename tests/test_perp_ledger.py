@@ -85,5 +85,60 @@ class PerpLedger(unittest.TestCase):
         self.assertIn("not on the funding grid", err)
 
 
+SWITCH = {"BTC": [{"from": "2025-01-01T16:00:00Z", "interval_seconds": 3600}]}
+SWITCH_FUNDING = {"BTC": [{"time": "2025-01-01T08:00:00Z", "rate": 0.0001, "mark_price": 100000}]
+                  + [{"time": f"2025-01-01T{h}:00:00Z", "rate": 0.00002, "mark_price": 100000}
+                     for h in (16, 17, 18, 19)]}
+
+
+class FundingSchedule(unittest.TestCase):
+    def run_ok(self, p):
+        code, out, err = run_script(SKILL, SCRIPT, p)
+        self.assertEqual(code, 0, err)
+        return out
+
+    def test_switch_from_8h_to_hourly(self):
+        p = position(t1="2025-01-01T19:30:00Z")
+        out = self.run_ok(payload([p], funding=SWITCH_FUNDING, funding_schedule=SWITCH))
+        pos = out["positions"][0]
+        # 08:00 on the 8h grid, then 16:00, 17:00, 18:00, 19:00 on the hourly grid.
+        self.assertEqual(pos["funding_events"], 5)
+        self.assertAlmostEqual(pos["funding"], -(10.0 + 4 * 2.0))
+        self.assertEqual(out["observed_intervals"]["BTC"], [
+            {"from": "2025-01-01T08:00:00Z", "to": "2025-01-01T16:00:00Z",
+             "interval_seconds": 28800, "gaps": 1},
+            {"from": "2025-01-01T16:00:00Z", "to": "2025-01-01T19:00:00Z",
+             "interval_seconds": 3600, "gaps": 3}])
+        self.assertEqual(out["settings"]["funding_schedule"]["BTC"][0]["anchor"],
+                         "2025-01-01T16:00:00Z")
+
+    def test_undeclared_switch_is_an_error_not_a_silent_skip(self):
+        code, _, err = run_script(SKILL, SCRIPT, payload(
+            [position(t1="2025-01-01T19:30:00Z")], funding=SWITCH_FUNDING))
+        self.assertEqual(code, 2)
+        self.assertIn("funding_schedule", err)
+
+    def test_missing_hourly_print_is_reported(self):
+        records = [r for r in SWITCH_FUNDING["BTC"] if r["time"] != "2025-01-01T18:00:00Z"]
+        out = self.run_ok(payload([position(t1="2025-01-01T19:30:00Z")],
+                                  funding={"BTC": records}, funding_schedule=SWITCH))
+        pos = out["positions"][0]
+        self.assertIsNone(pos["funding"])
+        self.assertEqual(pos["missing_funding_times"], ["2025-01-01T18:00:00Z"])
+
+    def test_other_assets_keep_the_default_grid(self):
+        eth = {**position(), "id": "e", "asset": "ETH"}
+        funding = {**SWITCH_FUNDING, "ETH": FUNDING["BTC"]}
+        out = self.run_ok(payload([eth], funding=funding, funding_schedule=SWITCH))
+        self.assertEqual(out["positions"][0]["funding_events"], 2)
+
+    def test_segments_must_be_in_order(self):
+        bad = {"BTC": [{"from": "2025-01-02T00:00:00Z", "interval_seconds": 3600},
+                       {"from": "2025-01-01T00:00:00Z", "interval_seconds": 14400}]}
+        code, _, err = run_script(SKILL, SCRIPT, payload([position()], funding_schedule=bad))
+        self.assertEqual(code, 2)
+        self.assertIn("later than the previous segment", err)
+
+
 if __name__ == "__main__":
     unittest.main()

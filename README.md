@@ -22,9 +22,10 @@ Each skill here writes down one of those checks as a procedure Claude follows, w
 | Skill | Decision it supports | Helper |
 |---|---|---|
 | [`point-in-time-audit`](skills/point-in-time-audit/SKILL.md) | Was every input, label and fitted step knowable at decision time? Which samples must be purged or embargoed? | `pit_check.py` |
-| [`selection-bias-check`](skills/selection-bias-check/SKILL.md) | Does the winner survive the number of variants tried? (Holm, BH, Bonferroni, PSR, Deflated Sharpe) | `selection.py` |
+| [`selection-bias-check`](skills/selection-bias-check/SKILL.md) | Does the winner survive the number of variants tried? (Holm, BH, Bonferroni, PSR, Deflated Sharpe, Minimum Track Record Length, PBO via CSCV) | `selection.py` |
 | [`edge-attribution`](skills/edge-attribution/SKILL.md) | Is the edge market direction, asset selection or alpha? (Same-window benchmark, clustered t, by side) | `attribution.py` |
-| [`perp-pnl-ledger`](skills/perp-pnl-ledger/SKILL.md) | What did each perp position make in price, fees and funding? | `perp_ledger.py` |
+| [`perp-pnl-ledger`](skills/perp-pnl-ledger/SKILL.md) | What did each perp position make in price, fees and funding, including markets whose funding interval changed mid-sample? | `perp_ledger.py` |
+| [`cost-and-turnover`](skills/cost-and-turnover/SKILL.md) | How much does the book trade, at what cost does the edge disappear, and does a no-trade buffer help? | `costs.py` |
 | [`trade-ledger-profile`](skills/trade-ledger-profile/SKILL.md) | Does the ledger trade the claimed horizon? Could every trade have been taken under slot limits? Is the P&L one outlier? | `ledger_profile.py` |
 | [`discovery-funnel`](skills/discovery-funnel/SKILL.md) | Where does a signal search lose its candidates? Does an extra condition beat its parent rule? | `funnel.py` |
 | [`claim-to-test`](skills/claim-to-test/SKILL.md) | How do you turn a paper or post into one pre-registered, falsifiable test? | test-card template |
@@ -32,14 +33,15 @@ Each skill here writes down one of those checks as a procedure Claude follows, w
 ## Use cases (with real helper output)
 
 1. [A 08:00 UTC signal that uses the bar closing at 08:00](use-cases/01-point-in-time-audit.md): two features leak by 3 seconds, and one funding input is an exact tie.
-2. [The best of 20 dip-buying rules](use-cases/02-selection-bias-check.md): six "significant" rules become one after Holm. The Deflated Sharpe is 0.66.
+2. [The best of 20 dip-buying rules](use-cases/02-selection-bias-check.md): six "significant" rules become one after Holm. The Deflated Sharpe is 0.66, beating the deflated hurdle would take about 31 years of data, and PBO over a full noise search is 0.52.
 3. ["Longs work, shorts don't"](use-cases/03-edge-attribution.md): against a same-window basket, the conclusion inverts.
-4. [Three perp positions with a missing funding print](use-cases/04-perp-pnl-ledger.md): funding is reported as unknown, not zero.
+4. [Three perp positions with a missing funding print](use-cases/04-perp-pnl-ledger.md): funding is reported as unknown, not zero. Part 2: a market switches to hourly funding mid-trade, and an 8h assumption understates funding 3.7×.
 5. [A "6–72h" strategy that is really one trade](use-cases/05-trade-ledger-profile.md): the total turns negative without its best trade.
 6. [Turning a social-media claim into a test card](use-cases/06-claim-to-test.md).
 7. [A search that never finds a short](use-cases/07-discovery-funnel.md): every short dies at one scoring gate, and the extra condition lowers total P&L.
+8. [Sharpe 1.2 before costs](use-cases/08-cost-and-turnover.md): turnover is 411× a year, the breakeven is 7.7 bp, and a buffer helps but does not rescue it.
 
-All example data is synthetic and lives in [`examples/`](examples/).
+All example data is synthetic and lives in [`examples/`](examples/). The two large inputs are produced by the seeded generator [`examples/generate.py`](examples/generate.py).
 
 ## Install
 
@@ -71,7 +73,8 @@ python3 -I skills/selection-bias-check/scripts/selection.py < examples/selection
 - **Procedure in the skill, parameters in your project.** Skills contain methods, not your costs, universes or past results. That keeps one study's settings from silently becoming a rule for the next.
 - **Refuse rather than guess.** Ambiguous timestamps, unstated boundary rules and missing data raise an error or produce `unknown`.
 - **Exact arithmetic where it matters.** Timestamps are handled as integer nanoseconds, never floats.
-- **Every number is tested.** 44 unit tests check the helpers against values worked out by hand from the published formulas. See [`tests/`](tests/).
+- **No hidden randomness.** Every helper is deterministic. PBO enumerates all splits instead of sampling them.
+- **Every number is tested.** 62 unit tests check the helpers against values worked out by hand from the published formulas. See [`tests/`](tests/).
 
 See [`docs/methodology.md`](docs/methodology.md) for the reasoning behind each check and the formulas used.
 

@@ -10,6 +10,9 @@ Standard library only. Timestamps: ISO 8601 with an offset, or
   "funding_anchor": "1970-01-01T00:00:00Z", # any one funding timestamp on the grid
   "funding_boundary": "start_inclusive",    # REQUIRED: "start_inclusive" -> entry <= t < exit
                                             #           "end_inclusive"   -> entry <  t <= exit
+  "funding_schedule": {                     # optional: per-asset interval changes
+    "XYZ": [{"from": <ts>, "interval_seconds": 3600, "anchor": <ts>}]
+  },
   "positions": [
     {"id": "p1", "asset": "BTC", "side": "long" | "short", "qty": 0.5,
      "entry_time": <ts>, "entry_price": 60000, "exit_time": <ts>, "exit_price": 61000,
@@ -25,6 +28,14 @@ Check your venue's documentation for its exact boundary rule and price basis.
 If any funding time on the grid inside the holding window has no record, funding
 for that position is reported as null (unknown), never as zero, and the missing
 times are listed. net_pnl is then null too; net_before_funding is always given.
+
+Interval changes: venues can change a market's funding interval (for example a
+switch from 8h to 1h). funding_schedule lists, per asset, segments that apply
+from "from" (inclusive) until the next segment's "from"; before the first
+segment the global interval and anchor apply. A segment's anchor defaults to its
+"from". Every funding record must lie on the grid in force at its own time.
+"observed_intervals" summarises the gaps between consecutive funding records so
+an undeclared change shows up as a new run.
 """
 
 from __future__ import annotations
@@ -93,24 +104,99 @@ def grid_times(start: int, end: int, anchor: int, step: int, boundary: str):
     return times
 
 
+def _interval(x, field: str) -> int:
+    if isinstance(x, bool) or not isinstance(x, int) or x <= 0:
+        raise ValueError(f"{field} must be a positive integer")
+    return x
+
+
+def parse_schedule(raw, default_step: int, default_anchor: int) -> dict:
+    """asset -> list of (from_ns or None, step_ns, anchor_ns), sorted, first segment open-ended."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError("funding_schedule must be an object of asset -> list of segments")
+    out = {}
+    for asset, segs in raw.items():
+        if not isinstance(segs, list) or not segs:
+            raise ValueError(f"funding_schedule[{asset!r}] must be a non-empty list")
+        parsed, last = [(None, default_step, default_anchor)], None
+        for j, s in enumerate(segs):
+            field = f"funding_schedule[{asset!r}][{j}]"
+            if not isinstance(s, dict):
+                raise ValueError(f"{field} must be an object")
+            start = parse_ts(s.get("from"), f"{field}.from")
+            if last is not None and start <= last:
+                raise ValueError(f"{field}.from must be later than the previous segment")
+            step = _interval(s.get("interval_seconds"), f"{field}.interval_seconds") * _SEC
+            anchor = parse_ts(s["anchor"], f"{field}.anchor") if "anchor" in s else start
+            parsed.append((start, step, anchor))
+            last = start
+        out[asset] = parsed
+    return out
+
+
+def segment_at(segments, t: int):
+    seg = segments[0]
+    for s in segments[1:]:
+        if t >= s[0]:
+            seg = s
+        else:
+            break
+    return seg
+
+
+def due_times(segments, start: int, end: int, boundary: str):
+    """Funding times a position is exposed to when the interval may change over time."""
+    times = []
+    for k, (s_from, step, anchor) in enumerate(segments):
+        s_to = segments[k + 1][0] if k + 1 < len(segments) else None
+        if s_to is not None and s_to <= start:
+            continue
+        if s_from is not None and s_from > end:
+            break
+        for t in grid_times(start, end, anchor, step, boundary):
+            if (s_from is None or t >= s_from) and (s_to is None or t < s_to):
+                times.append(t)
+    return times
+
+
+def observed_runs(times):
+    """Compress consecutive gaps between sorted funding records into runs."""
+    runs = []
+    for a, b in zip(times, times[1:]):
+        gap = (b - a) // _SEC
+        if runs and runs[-1]["interval_seconds"] == gap:
+            runs[-1]["to"] = iso(b)
+            runs[-1]["gaps"] += 1
+        else:
+            runs.append({"from": iso(a), "to": iso(b), "interval_seconds": gap, "gaps": 1})
+    return runs
+
+
 def run(payload: dict) -> dict:
-    step_s = payload.get("funding_interval_seconds")
-    if isinstance(step_s, bool) or not isinstance(step_s, int) or step_s <= 0:
-        raise ValueError("funding_interval_seconds must be a positive integer")
+    step_s = _interval(payload.get("funding_interval_seconds"), "funding_interval_seconds")
     step = step_s * _SEC
     anchor = parse_ts(payload.get("funding_anchor", "1970-01-01T00:00:00Z"), "funding_anchor")
     boundary = payload.get("funding_boundary")
     if boundary not in ("start_inclusive", "end_inclusive"):
         raise ValueError("funding_boundary is required: 'start_inclusive' or 'end_inclusive'")
+    schedule = parse_schedule(payload.get("funding_schedule"), step, anchor)
+    default_segments = [(None, step, anchor)]
 
-    funding = {}
+    funding, observed = {}, {}
     for asset, records in (payload.get("funding") or {}).items():
         table = {}
+        segments = schedule.get(asset, default_segments)
         for j, r in enumerate(records):
             field = f"funding[{asset!r}][{j}]"
             t = parse_ts(r.get("time"), f"{field}.time")
-            if (t - anchor) % step:
-                raise ValueError(f"{field}: time {iso(t)} is not on the funding grid")
+            _, seg_step, seg_anchor = segment_at(segments, t)
+            if (t - seg_anchor) % seg_step:
+                raise ValueError(
+                    f"{field}: time {iso(t)} is not on the funding grid in force at that time "
+                    f"(interval {seg_step // _SEC}s); if the venue changed this market's "
+                    "interval, declare it in funding_schedule")
             if t in table:
                 raise ValueError(f"{field}: duplicate funding time {iso(t)}")
             rate = r.get("rate")
@@ -118,6 +204,7 @@ def run(payload: dict) -> dict:
                 raise ValueError(f"{field}.rate must be a finite number")
             table[t] = (float(rate), _pos_number(r.get("mark_price"), f"{field}.mark_price"))
         funding[asset] = table
+        observed[asset] = observed_runs(sorted(table))
 
     positions = payload.get("positions")
     if not isinstance(positions, list) or not positions:
@@ -151,7 +238,7 @@ def run(payload: dict) -> dict:
 
         price_pnl = sign * qty * (px1 - px0)
         fees = qty * px0 * fee0 / 10_000 + qty * px1 * fee1 / 10_000
-        due = grid_times(t0, t1, anchor, step, boundary)
+        due = due_times(schedule.get(asset, default_segments), t0, t1, boundary)
         table = funding.get(asset, {})
         missing = [iso(t) for t in due if t not in table]
         if missing:
@@ -176,8 +263,13 @@ def run(payload: dict) -> dict:
 
     totals["funding"] = funding_total if funding_known else None
     totals["net_pnl"] = totals["net_before_funding"] + funding_total if funding_known else None
+    schedule_out = {
+        asset: [{"from": iso(f), "interval_seconds": st // _SEC, "anchor": iso(an)}
+                for f, st, an in segs[1:]]
+        for asset, segs in schedule.items()}
     return {"settings": {"funding_interval_seconds": step_s, "funding_boundary": boundary,
-                         "funding_anchor": iso(anchor)},
+                         "funding_anchor": iso(anchor), "funding_schedule": schedule_out},
+            "observed_intervals": observed,
             "positions": results, "totals": totals}
 
 
