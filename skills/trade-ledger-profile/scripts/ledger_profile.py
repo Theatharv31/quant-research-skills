@@ -14,6 +14,11 @@ Standard library only. Timestamps: ISO 8601 with an offset, or
   ]
 }
 
+Optional capacity replay:
+  "capacity": {"max_per_asset_side": 1, "max_total": 3}
+Trades are admitted in entry order (ties by id); a trade is skipped when its
+(asset, side) or the whole book is full. Reports skipped trades and admitted P&L.
+
 Overlap: two trades with the same (strategy, asset, side) whose [entry, exit)
 intervals intersect. Concurrency: the maximum number of open trades at any instant,
 treating intervals as [entry, exit). Concentration reports how much of total P&L
@@ -186,10 +191,57 @@ def run(payload: dict) -> dict:
             by_side[side] = {"count": len(sel), "pnl": sum(r["pnl"] for r in sel),
                              "win_rate": sum(1 for r in sel if r["pnl"] > 0) / len(sel)}
 
-    return {"n_trades": len(rows), "horizon": horizon,
-            "overlaps": {"count": len(overlaps), "pairs": overlaps},
-            "max_concurrent_trades": peak, "exit_reasons": reasons,
-            "concentration": concentration, "by_side": by_side}
+    out = {"n_trades": len(rows), "horizon": horizon,
+           "overlaps": {"count": len(overlaps), "pairs": overlaps},
+           "max_concurrent_trades": peak, "exit_reasons": reasons,
+           "concentration": concentration, "by_side": by_side}
+    if "capacity" in payload:
+        out["capacity"] = replay_capacity(rows, payload["capacity"])
+    return out
+
+
+def _cap(value, field):
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{field} must be a positive integer")
+    return value
+
+
+def replay_capacity(rows, section):
+    """Admit trades in entry order under slot limits; a slot frees at the trade's exit.
+
+    Ties in entry time are broken by trade id (string order). A slot released at
+    time t is available to a trade entering at t, consistent with [entry, exit).
+    """
+    if not isinstance(section, dict):
+        raise ValueError("capacity must be an object")
+    per_key = _cap(section.get("max_per_asset_side"), "capacity.max_per_asset_side")
+    total_cap = _cap(section.get("max_total"), "capacity.max_total")
+    if per_key is None and total_cap is None:
+        raise ValueError("capacity needs max_per_asset_side and/or max_total")
+
+    open_trades, admitted, skipped = [], [], []
+    for r in sorted(rows, key=lambda r: (r["a"], str(r["id"]))):
+        open_trades = [o for o in open_trades if o["b"] > r["a"]]
+        same = sum(1 for o in open_trades if (o["asset"], o["side"]) == (r["asset"], r["side"]))
+        if per_key is not None and same >= per_key:
+            skipped.append({"id": r["id"], "reason": "asset_side_full", "pnl": r["pnl"]})
+        elif total_cap is not None and len(open_trades) >= total_cap:
+            skipped.append({"id": r["id"], "reason": "total_full", "pnl": r["pnl"]})
+        else:
+            admitted.append(r)
+            open_trades.append(r)
+
+    return {
+        "max_per_asset_side": per_key,
+        "max_total": total_cap,
+        "tie_rule": "entry_time, then id",
+        "admitted": len(admitted),
+        "skipped": skipped,
+        "pnl_all_trades": sum(r["pnl"] for r in rows),
+        "pnl_admitted": sum(r["pnl"] for r in admitted),
+    }
 
 
 def main() -> int:

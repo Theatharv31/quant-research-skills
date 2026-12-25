@@ -25,7 +25,8 @@ Each skill here writes down one of those checks as a procedure Claude follows, w
 | [`selection-bias-check`](skills/selection-bias-check/SKILL.md) | Does the winner survive the number of variants tried? (Holm, BH, Bonferroni, PSR, Deflated Sharpe) | `selection.py` |
 | [`edge-attribution`](skills/edge-attribution/SKILL.md) | Is the edge market direction, asset selection or alpha? (Same-window benchmark, clustered t, by side) | `attribution.py` |
 | [`perp-pnl-ledger`](skills/perp-pnl-ledger/SKILL.md) | What did each perp position make in price, fees and funding? | `perp_ledger.py` |
-| [`trade-ledger-profile`](skills/trade-ledger-profile/SKILL.md) | Does the ledger trade the claimed horizon? Is the P&L one outlier? | `ledger_profile.py` |
+| [`trade-ledger-profile`](skills/trade-ledger-profile/SKILL.md) | Does the ledger trade the claimed horizon? Could every trade have been taken under slot limits? Is the P&L one outlier? | `ledger_profile.py` |
+| [`discovery-funnel`](skills/discovery-funnel/SKILL.md) | Where does a signal search lose its candidates? Does an extra condition beat its parent rule? | `funnel.py` |
 | [`claim-to-test`](skills/claim-to-test/SKILL.md) | How do you turn a paper or post into one pre-registered, falsifiable test? | test-card template |
 
 ## Use cases (with real helper output)
@@ -36,6 +37,7 @@ Each skill here writes down one of those checks as a procedure Claude follows, w
 4. [Three perp positions with a missing funding print](use-cases/04-perp-pnl-ledger.md): funding is reported as unknown, not zero.
 5. [A "6–72h" strategy that is really one trade](use-cases/05-trade-ledger-profile.md): the total turns negative without its best trade.
 6. [Turning a social-media claim into a test card](use-cases/06-claim-to-test.md).
+7. [A search that never finds a short](use-cases/07-discovery-funnel.md): every short dies at one scoring gate, and the extra condition lowers total P&L.
 
 All example data is synthetic and lives in [`examples/`](examples/).
 
@@ -69,7 +71,7 @@ python3 -I skills/selection-bias-check/scripts/selection.py < examples/selection
 - **Procedure in the skill, parameters in your project.** Skills contain methods, not your costs, universes or past results. That keeps one study's settings from silently becoming a rule for the next.
 - **Refuse rather than guess.** Ambiguous timestamps, unstated boundary rules and missing data raise an error or produce `unknown`.
 - **Exact arithmetic where it matters.** Timestamps are handled as integer nanoseconds, never floats.
-- **Every number is tested.** 34 unit tests check the helpers against values worked out by hand from the published formulas. See [`tests/`](tests/).
+- **Every number is tested.** 44 unit tests check the helpers against values worked out by hand from the published formulas. See [`tests/`](tests/).
 
 See [`docs/methodology.md`](docs/methodology.md) for the reasoning behind each check and the formulas used.
 

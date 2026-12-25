@@ -40,11 +40,18 @@ python3 -I skills/trade-ledger-profile/scripts/ledger_profile.py < examples/trad
 
 **Structure:** 1 overlapping pair (`T01`/`T02`, ETH long); peak concurrency 3.
 
+**Capacity replay** with one slot per (asset, side):
+
+```json
+"capacity": {"admitted": 9, "skipped": [{"id": "T02", "reason": "asset_side_full", "pnl": 2.1}],
+             "pnl_all_trades": 13.1, "pnl_admitted": 11.0}
+```
+
 ## How to read it
 
 - **The strategy is not trading the horizon it claims.** Half the trades are stopped out within 6 hours, and the profit comes from one 76-hour hold. Any claim about a 6–72h edge is unsupported by this ledger.
 - **The result is one trade.** Without `T06` the total is −1.5, and without its exit day it is −1.3. Ten trades and one outlier is an anecdote, not evidence.
 - **The stop is the real parameter.** Five stops lost 6.5 in total. Test the stop level, and decide in advance whether stops are part of the strategy or a separate risk overlay.
-- **Overlap.** `T01` and `T02` are both long ETH at the same time. If sizing assumed one position per asset, the backtest used capital it didn't have.
+- **Overlap and capacity.** `T01` and `T02` are both long ETH at the same time. With one slot per asset and side, `T02` could not have been taken, and the achievable P&L falls from 13.1 to 11.0.
 
 **Conclusion to report:** "60% of trades fall outside the stated horizon, the total flips negative without the single best trade, and stops dominate the losses. Restate the strategy's horizon, fix the stop rule in advance, and collect far more trades before evaluating it."
