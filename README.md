@@ -1,0 +1,90 @@
+# quant-research-skills
+
+**Agent Skills for systematic trading research: procedures and tested helpers that make an AI assistant check the things that quietly invalidate backtests.**
+
+[![tests](https://github.com/Theatharv31/quant-research-skills/actions/workflows/tests.yml/badge.svg)](https://github.com/Theatharv31/quant-research-skills/actions/workflows/tests.yml)
+![python](https://img.shields.io/badge/python-3.10%E2%80%933.13-blue)
+![dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)
+[![license](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
+
+AI assistants are good at arithmetic and fast at writing backtests. They are much less reliable at the *framing* around the numbers:
+- Which clock was each input really known at?
+- How many variants were tried before this one?
+- What would the market alone have earned over the same window?
+- Was funding charged, and with the right sign?
+
+A wrong answer to any of these produces a result that is internally consistent, re-computes perfectly, and is wrong.
+
+Each skill here writes down one of those checks as a procedure Claude follows, with a small deterministic helper where a calculation is involved. The helpers **refuse ambiguous input instead of guessing**. Naive timestamps are rejected, missing funding is reported as unknown rather than zero, and a benchmark's cost treatment must be stated.
+
+## The skills
+
+| Skill | Decision it supports | Helper |
+|---|---|---|
+| [`point-in-time-audit`](skills/point-in-time-audit/SKILL.md) | Was every input, label and fitted step knowable at decision time? Which samples must be purged or embargoed? | `pit_check.py` |
+| [`selection-bias-check`](skills/selection-bias-check/SKILL.md) | Does the winner survive the number of variants tried? (Holm, BH, Bonferroni, PSR, Deflated Sharpe) | `selection.py` |
+| [`edge-attribution`](skills/edge-attribution/SKILL.md) | Is the edge market direction, asset selection or alpha? (Same-window benchmark, clustered t, by side) | `attribution.py` |
+| [`perp-pnl-ledger`](skills/perp-pnl-ledger/SKILL.md) | What did each perp position make in price, fees and funding? | `perp_ledger.py` |
+| [`trade-ledger-profile`](skills/trade-ledger-profile/SKILL.md) | Does the ledger trade the claimed horizon? Is the P&L one outlier? | `ledger_profile.py` |
+| [`claim-to-test`](skills/claim-to-test/SKILL.md) | How do you turn a paper or post into one pre-registered, falsifiable test? | test-card template |
+
+## Use cases (with real helper output)
+
+1. [A 08:00 UTC signal that uses the bar closing at 08:00](use-cases/01-point-in-time-audit.md): two features leak by 3 seconds, and one funding input is an exact tie.
+2. [The best of 20 dip-buying rules](use-cases/02-selection-bias-check.md): six "significant" rules become one after Holm. The Deflated Sharpe is 0.66.
+3. ["Longs work, shorts don't"](use-cases/03-edge-attribution.md): against a same-window basket, the conclusion inverts.
+4. [Three perp positions with a missing funding print](use-cases/04-perp-pnl-ledger.md): funding is reported as unknown, not zero.
+5. [A "6–72h" strategy that is really one trade](use-cases/05-trade-ledger-profile.md): the total turns negative without its best trade.
+6. [Turning a social-media claim into a test card](use-cases/06-claim-to-test.md).
+
+All example data is synthetic and lives in [`examples/`](examples/).
+
+## Install
+
+Requires [Claude Code](https://code.claude.com/docs/en/overview) and Python 3.10+ (standard library only). See the [Skills documentation](https://code.claude.com/docs/en/skills).
+
+```bash
+git clone https://github.com/Theatharv31/quant-research-skills.git
+
+# Personal install: available in every project
+mkdir -p ~/.claude/skills
+cp -r quant-research-skills/skills/* ~/.claude/skills/
+
+# Or project install: commit with one repository
+mkdir -p .claude/skills
+cp -r quant-research-skills/skills/* .claude/skills/
+```
+
+Claude sees each skill's description and loads the full procedure only when a request matches it. To run one directly, start your message with its name, e.g. `/edge-attribution`, followed by your request.
+
+The helpers also work standalone:
+
+```bash
+python3 -I skills/selection-bias-check/scripts/selection.py < examples/selection-bias-check.json
+```
+
+## Design principles
+
+- **One decision per skill.** Each skill answers one question that comes up at a specific moment, which makes it easy to trigger correctly.
+- **Procedure in the skill, parameters in your project.** Skills contain methods, not your costs, universes or past results. That keeps one study's settings from silently becoming a rule for the next.
+- **Refuse rather than guess.** Ambiguous timestamps, unstated boundary rules and missing data raise an error or produce `unknown`.
+- **Exact arithmetic where it matters.** Timestamps are handled as integer nanoseconds, never floats.
+- **Every number is tested.** 34 unit tests check the helpers against values worked out by hand from the published formulas. See [`tests/`](tests/).
+
+See [`docs/methodology.md`](docs/methodology.md) for the reasoning behind each check and the formulas used.
+
+## Limits
+
+- The helpers check **arithmetic and consistency** of what you give them. They cannot infer publication times, detect a lost trial history, or certify that a strategy is profitable.
+- Skills improve the **process** an assistant follows. This repository makes no claim of measured accuracy gains. If you evaluate the skills against an unaided baseline, please share the results.
+- Nothing here is investment advice, and none of it authorises live trading.
+
+## Running the tests
+
+```bash
+python3 -I -m unittest discover -s tests -v
+```
+
+## License
+
+[MIT](LICENSE)

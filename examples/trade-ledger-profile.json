@@ -1,0 +1,16 @@
+{
+  "horizon_edges_hours": [6, 24, 72],
+  "stated_horizon_hours": [6, 72],
+  "trades": [
+    {"id": "T01", "strategy": "dip-buy", "asset": "ETH", "side": "long", "entry_time": "2025-06-02T08:00:00Z", "exit_time": "2025-06-02T10:00:00Z", "pnl": -1.50, "exit_reason": "stop"},
+    {"id": "T02", "strategy": "dip-buy", "asset": "ETH", "side": "long", "entry_time": "2025-06-02T09:00:00Z", "exit_time": "2025-06-03T09:00:00Z", "pnl": 2.10, "exit_reason": "time"},
+    {"id": "T03", "strategy": "dip-buy", "asset": "SOL", "side": "long", "entry_time": "2025-06-03T00:00:00Z", "exit_time": "2025-06-03T03:00:00Z", "pnl": -1.40, "exit_reason": "stop"},
+    {"id": "T04", "strategy": "dip-buy", "asset": "BTC", "side": "long", "entry_time": "2025-06-04T08:00:00Z", "exit_time": "2025-06-05T20:00:00Z", "pnl": 0.80, "exit_reason": "target"},
+    {"id": "T05", "strategy": "dip-buy", "asset": "SOL", "side": "long", "entry_time": "2025-06-05T08:00:00Z", "exit_time": "2025-06-05T09:30:00Z", "pnl": -1.20, "exit_reason": "stop"},
+    {"id": "T06", "strategy": "dip-buy", "asset": "DOGE", "side": "long", "entry_time": "2025-06-06T00:00:00Z", "exit_time": "2025-06-09T04:00:00Z", "pnl": 14.60, "exit_reason": "time"},
+    {"id": "T07", "strategy": "dip-buy", "asset": "ETH", "side": "long", "entry_time": "2025-06-07T08:00:00Z", "exit_time": "2025-06-07T12:00:00Z", "pnl": -1.30, "exit_reason": "stop"},
+    {"id": "T08", "strategy": "dip-buy", "asset": "BTC", "side": "short", "entry_time": "2025-06-08T08:00:00Z", "exit_time": "2025-06-09T08:00:00Z", "pnl": 0.90, "exit_reason": "time"},
+    {"id": "T09", "strategy": "dip-buy", "asset": "SOL", "side": "long", "entry_time": "2025-06-09T00:00:00Z", "exit_time": "2025-06-09T05:00:00Z", "pnl": -1.10, "exit_reason": "stop"},
+    {"id": "T10", "strategy": "dip-buy", "asset": "ETH", "side": "short", "entry_time": "2025-06-10T08:00:00Z", "exit_time": "2025-06-11T14:00:00Z", "pnl": 1.20, "exit_reason": "target"}
+  ]
+}

@@ -1,0 +1,31 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Unit tests
+        run: python -I -m unittest discover -s tests -v
+      - name: Examples run cleanly
+        run: |
+          for s in point-in-time-audit:pit_check selection-bias-check:selection \
+                   edge-attribution:attribution perp-pnl-ledger:perp_ledger \
+                   trade-ledger-profile:ledger_profile; do
+            skill="${s%%:*}"; script="${s##*:}"
+            python -I "skills/$skill/scripts/$script.py" < "examples/$skill.json" > /dev/null
+          done
