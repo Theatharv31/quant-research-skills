@@ -13,6 +13,8 @@ An assistant working on a backtest rarely gets the arithmetic wrong. The errors 
 | Wrong benchmark | Market direction is read as skill; long vs short conclusions reflect the regime | `edge-attribution` |
 | Wrong cash flows | Funding ignored, mis-signed, set to zero when missing, or charged on the wrong interval | `perp-pnl-ledger` |
 | Wrong cost base | A before-cost Sharpe ratio is reported for a book whose turnover makes it unviable | `cost-and-turnover` |
+| Wrong error model | Autocorrelated returns annualised with √T; one year or one rebalance clock carries the result | `return-robustness` |
+| Wrong universe or data | Today's listings used for the past; gaps, frozen feeds and bad prints treated as prices | `universe-and-data-audit` |
 | Wrong population | The ledger trades a different horizon, or the P&L is one outlier | `trade-ledger-profile` |
 | Untestable source | An idea is adopted without a falsifiable statement or a kill rule | `claim-to-test` |
 | Wrong attribution in a search | A side or horizon "doesn't work" because one gate removes it; an added condition is credited with an edge it doesn't add | `discovery-funnel` |
@@ -95,6 +97,41 @@ breakeven_bps = 10⁴ · mean(gross) / mean(traded)
 
 Costs are linear in traded notional. That understates cost at size, where impact grows with the trade. Novy-Marx & Velikov (2016) show how strongly turnover decides whether published anomalies survive trading costs.
 
+### Serial correlation, sub-periods and timing luck (`robustness.py`)
+
+For T per-period returns xₜ with mean m and lag L (default ⌊4(T/100)^(2/9)⌋):
+
+```
+γₖ = (1/T) Σₜ₌ₖ₊₁..T (xₜ − m)(xₜ₋ₖ − m),   ρₖ = γₖ / γ₀
+t_NW = m / √( (γ₀ + 2 Σₖ₌₁..L (1 − k/(L+1))·γₖ) / T )        (Newey & West, 1987)
+SR_q = η(q)·SR,  η(q) = q / √( q + 2 Σₖ₌₁..q−1 (q − k)·ρₖ )    (Lo, 2002)
+```
+
+- **Lo's adjustment.** q = periods_per_year, and ρₖ is set to 0 for k > L, so only estimated lags are used. Under independence η(q) = √q.
+- **Sub-periods.** Buckets are UTC calendar years and, optionally, regime labels supplied per period. Each bucket reports n, the annualised mean and Sharpe, the iid t and the arithmetic sum of returns. "Without best bucket" recomputes the statistics after removing the bucket with the largest sum.
+- **Offsets.** Each rebalance time's series gets its own Sharpe ratio. The reported offset is ranked from the best. The tranched series is the per-period equal-weight average across offsets.
+
+### Book beta (`book_beta.py`)
+
+OLS with an intercept, bookₜ = α + β·marketₜ + uₜ. The covariance is the Newey-West sandwich with Bartlett weights and no small-sample correction:
+
+```
+V = (X'X)⁻¹ · S · (X'X)⁻¹,   S = Σ_{|l|≤L} (1 − |l|/(L+1)) Σₜ xₜuₜ·uₜ₋ₗxₜ₋ₗ',   xₜ = (1, marketₜ)
+```
+
+At L = 0 the slope variance reduces to the heteroskedasticity-robust (HC0) form Σ(xₜ − x̄)²uₜ² / (Σ(xₜ − x̄)²)². Leg betas are separate OLS slopes. They add up to the book beta because OLS slopes are linear in the dependent variable. The hedged Sharpe uses bookₜ − β·marketₜ.
+
+### Universe and bars (`audit.py`)
+
+- **Tradeable window.** [listed, delisted). A trade is flagged if entry < listed or exit > delisted.
+- **Assets in the sample.** Those whose window intersects the sample.
+- **Alive at the end.** listed ≤ sample_end < delisted (or never delisted).
+- **Bars.**
+  - Expected bars run from the first to the last on-grid bar, every bar_seconds.
+  - Returns are close-to-close log returns between adjacent grid bars only, never across a gap.
+  - Outliers satisfy |r − median| > k·MAD (Leys et al., 2013).
+  - A stale run is ≥ `stale_run` consecutive identical closes.
+
 ### Excess return and clustered inference (`attribution.py`)
 
 For trade i with side sᵢ ∈ {+1, −1}, raw asset return aᵢ, raw benchmark return bᵢ over the same window, and round-trip cost c:
@@ -147,6 +184,12 @@ When a market's interval changes, `funding_schedule` splits time into segments [
 - D. Bailey, M. López de Prado (2012). The Sharpe Ratio Efficient Frontier. *Journal of Risk*, 15(2).
 - D. Bailey, M. López de Prado (2014). The Deflated Sharpe Ratio: Correcting for Selection Bias, Backtest Overfitting and Non-Normality. *Journal of Portfolio Management*, 40(5).
 - D. Bailey, J. Borwein, M. López de Prado, Q. Zhu (2017). The Probability of Backtest Overfitting. *Journal of Computational Finance*, 20(4).
+- A. Lo (2002). The Statistics of Sharpe Ratios. *Financial Analysts Journal*, 58(4).
+- W. Newey, K. West (1987). A Simple, Positive Semi-Definite, Heteroskedasticity and Autocorrelation Consistent Covariance Matrix. *Econometrica*, 55(3).
+- C. Hoffstein (2018). Quantifying Timing Luck. Newfound Research blog.
+- S. Brown, W. Goetzmann, R. Ibbotson, S. Ross (1992). Survivorship Bias in Performance Studies. *Review of Financial Studies*, 5(4).
+- E. Elton, M. Gruber, C. Blake (1996). Survivorship Bias and Mutual Fund Performance. *Review of Financial Studies*, 9(4).
+- C. Leys, C. Ley, O. Klein, P. Bernard, L. Licata (2013). Detecting outliers: Do not use standard deviation around the mean, use absolute deviation around the median. *Journal of Experimental Social Psychology*, 49(4).
 - R. Novy-Marx, M. Velikov (2016). A Taxonomy of Anomalies and Their Trading Costs. *Review of Financial Studies*, 29(1).
 - C. Harvey, Y. Liu, H. Zhu (2016). … and the Cross-Section of Expected Returns. *Review of Financial Studies*, 29(1).
 - M. López de Prado (2018). *Advances in Financial Machine Learning*. Wiley.
