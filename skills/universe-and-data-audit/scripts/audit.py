@@ -18,7 +18,11 @@ Standard library only. Timestamps: ISO 8601 with an offset, or
     survivorship bias: it usually means the list was built after the fact.
 
 "bars": {
-  "bar_seconds": 3600, "anchor": <ts, optional, default epoch>,
+  "bar_seconds": 3600, "anchor": <ts, optional, default epoch>,   # continuous trading
+  -- or --
+  "calendar": [<bar open>, ...],     # trading in sessions: every bar open time the
+                                     # venue's calendar expects (no nights, weekends,
+                                     # holidays; half days and DST already applied)
   "series": {"AAA": [{"time": <bar open>, "open": 1, "high": 1, "low": 1, "close": 1, "volume": 0}]},
   "outlier_mad_k": 10,               # optional: flag |r - median| > k * MAD of close-to-close returns
   "stale_run": 6                     # optional: flag runs of >= this many identical closes
@@ -26,7 +30,10 @@ Standard library only. Timestamps: ISO 8601 with an offset, or
     Per series: expected vs present bars between the first and last bar,
     missing bar times (gaps), duplicates, bars off the grid, OHLC
     inconsistencies, non-positive prices, zero-volume bars, stale runs and
-    return outliers. Returns across a gap are not computed.
+    return outliers. Returns across a gap are not computed. With a calendar,
+    "missing" and "off_grid" are judged against the calendar, and the return
+    from one session's last bar to the next session's first bar is included
+    (it contains the overnight move).
 """
 
 from __future__ import annotations
@@ -161,7 +168,24 @@ def universe_section(sec: dict) -> dict:
     }
 
 
-def series_check(name, bars, step, anchor, k_mad, stale_min):
+class _Grid:
+    """Bar slots: a fixed step from an anchor, or an explicit trading calendar."""
+
+    def __init__(self, step=None, anchor=0, times=None):
+        self.step, self.anchor = step, anchor
+        self.times = times
+        self.index = {t: i for i, t in enumerate(times)} if times is not None else None
+
+    def slot(self, t):
+        if self.index is not None:
+            return self.index.get(t)
+        return None if (t - self.anchor) % self.step else (t - self.anchor) // self.step
+
+    def time(self, k):
+        return self.times[k] if self.times is not None else self.anchor + k * self.step
+
+
+def series_check(name, bars, grid, k_mad, stale_min):
     field = f"bars.series[{name!r}]"
     if not isinstance(bars, list) or not bars:
         raise ValueError(f"{field} must be a non-empty list")
@@ -173,7 +197,7 @@ def series_check(name, bars, step, anchor, k_mad, stale_min):
         o, h, l, c = (_finite(b.get(k), f"{f}.{k}") for k in ("open", "high", "low", "close"))
         v = _finite(b.get("volume", 0), f"{f}.volume")
         counts[t] = counts.get(t, 0) + 1
-        if (t - anchor) % step:
+        if grid.slot(t) is None:
             off_grid.append(iso(t))
         if min(o, h, l, c) <= 0:
             nonpos.append(iso(t))
@@ -188,23 +212,20 @@ def series_check(name, bars, step, anchor, k_mad, stale_min):
     for t, c in rows:
         if not uniq or uniq[-1][0] != t:
             uniq.append((t, c))
-    on_grid = [(t, c) for t, c in uniq if (t - anchor) % step == 0]
+    # (slot, time, close) for bars on the grid; consecutive slots are adjacent bars.
+    on_grid = [(grid.slot(t), t, c) for t, c in uniq if grid.slot(t) is not None]
     missing = []
     if on_grid:
         first, last = on_grid[0][0], on_grid[-1][0]
-        present = {t for t, _ in on_grid}
-        expected = (last - first) // step + 1
-        t = first
-        while t <= last:
-            if t not in present:
-                missing.append(iso(t))
-            t += step
+        present = {k for k, _, _ in on_grid}
+        expected = last - first + 1
+        missing = [iso(grid.time(k)) for k in range(first, last + 1) if k not in present]
     else:
         expected = 0
-    # Close-to-close log returns between consecutive grid bars only.
+    # Close-to-close log returns between adjacent grid bars only.
     rets = []
-    for (t0, c0), (t1, c1) in zip(on_grid, on_grid[1:]):
-        if t1 - t0 == step and c0 > 0 and c1 > 0:
+    for (k0, _, c0), (k1, t1, c1) in zip(on_grid, on_grid[1:]):
+        if k1 - k0 == 1 and c0 > 0 and c1 > 0:
             rets.append((t1, math.log(c1 / c0)))
     outliers = []
     if len(rets) >= 10:
@@ -216,8 +237,8 @@ def series_check(name, bars, step, anchor, k_mad, stale_min):
             outliers = [{"time": iso(t), "log_return": r, "mad_multiple": abs(r - med) / mad}
                         for t, r in rets if abs(r - med) > k_mad * mad]
     stale, run_start, run_len = [], None, 1
-    for (t0, c0), (t1, c1) in zip(on_grid, on_grid[1:]):
-        if c1 == c0 and t1 - t0 == step:
+    for (k0, t0, c0), (k1, _, c1) in zip(on_grid, on_grid[1:]):
+        if c1 == c0 and k1 - k0 == 1:
             if run_len == 1:
                 run_start = t0
             run_len += 1
@@ -230,8 +251,8 @@ def series_check(name, bars, step, anchor, k_mad, stale_min):
     return {
         "bars_present": len(on_grid),
         "bars_expected": expected,
-        "first": iso(on_grid[0][0]) if on_grid else None,
-        "last": iso(on_grid[-1][0]) if on_grid else None,
+        "first": iso(on_grid[0][1]) if on_grid else None,
+        "last": iso(on_grid[-1][1]) if on_grid else None,
         "missing": _capped(missing),
         "duplicates": _capped(dupes),
         "off_grid": _capped(off_grid),
@@ -244,10 +265,27 @@ def series_check(name, bars, step, anchor, k_mad, stale_min):
 
 
 def bars_section(sec: dict) -> dict:
-    step_s = sec.get("bar_seconds")
-    if isinstance(step_s, bool) or not isinstance(step_s, int) or step_s <= 0:
-        raise ValueError("bars.bar_seconds must be a positive integer")
-    anchor = parse_ts(sec.get("anchor", "1970-01-01T00:00:00Z"), "bars.anchor")
+    has_step, has_cal = "bar_seconds" in sec, "calendar" in sec
+    if has_step == has_cal:
+        raise ValueError("bars: give exactly one of 'bar_seconds' (a market that trades "
+                         "continuously) or 'calendar' (the venue's list of bar open times, "
+                         "for a market that trades in sessions)")
+    if has_step:
+        step_s = sec["bar_seconds"]
+        if isinstance(step_s, bool) or not isinstance(step_s, int) or step_s <= 0:
+            raise ValueError("bars.bar_seconds must be a positive integer")
+        anchor = parse_ts(sec.get("anchor", "1970-01-01T00:00:00Z"), "bars.anchor")
+        grid = _Grid(step=step_s * _SEC, anchor=anchor)
+    else:
+        if "anchor" in sec:
+            raise ValueError("bars.anchor applies only with bar_seconds")
+        cal = sec["calendar"]
+        if not isinstance(cal, list) or len(cal) < 2:
+            raise ValueError("bars.calendar must be a list of at least 2 bar open times")
+        times = [parse_ts(x, f"bars.calendar[{j}]") for j, x in enumerate(cal)]
+        if any(b <= a for a, b in zip(times, times[1:])):
+            raise ValueError("bars.calendar must be strictly increasing")
+        grid = _Grid(times=times)
     k_mad = _finite(sec.get("outlier_mad_k", 10), "bars.outlier_mad_k")
     stale_min = sec.get("stale_run", 6)
     if isinstance(stale_min, bool) or not isinstance(stale_min, int) or stale_min < 2:
@@ -255,7 +293,7 @@ def bars_section(sec: dict) -> dict:
     series = sec.get("series")
     if not isinstance(series, dict) or not series:
         raise ValueError("bars.series must be a non-empty object")
-    return {name: series_check(name, bars, step_s * _SEC, anchor, k_mad, stale_min)
+    return {name: series_check(name, bars, grid, k_mad, stale_min)
             for name, bars in sorted(series.items())}
 
 

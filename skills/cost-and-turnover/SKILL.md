@@ -13,7 +13,7 @@ Use it on a sequence of target weights and per-period asset returns. Don't use i
 
 ## 1. Fix the conventions first (and write them down)
 
-- **Weights** are fractions of equity held over each period (negative = short). **Returns** are each asset's simple return over that same period. For perps, include funding in the returns, or run `perp-pnl-ledger` separately.
+- **Weights** are fractions of equity held over each period (negative = short). **Returns** are each asset's simple return over that same period. Include financing in the returns: borrow fees on shorts, futures roll and carry, or funding on perpetuals (`perp-pnl-ledger` gives funding separately).
 - **Cost** is in basis points of traded notional, one way: fee plus half-spread plus slippage. Use the fee tier you would actually have, taker if the strategy crosses the spread.
 - **Turnover basis.** The helper requires you to choose:
   - `drifted`: before rebalancing, weights have moved with the period's returns. This is what a real book must trade, and the default to prefer.

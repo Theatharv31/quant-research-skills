@@ -5,15 +5,15 @@
 
 ## Situation
 
-Three USD-margined perpetual positions on a venue with an **8-hour funding grid** (00:00, 08:00, 16:00 UTC). A position pays funding if it is open at the funding time, entry ≤ t < exit (`start_inclusive`).
+Three linear perpetual positions on a venue with an **8-hour funding grid** (00:00, 08:00, 16:00 UTC). A position pays funding if it is open at the funding time, entry ≤ t < exit (`start_inclusive`).
 
 | Position | Side | Size | Entry → exit | Price move |
 |---|---|---|---|---|
-| `btc-long` | long | 0.2 BTC | 05-01 06:00 → 05-02 12:00 | 95,000 → 96,200 |
-| `eth-short` | short | 5 ETH | 05-01 07:30 → 05-02 07:30 | 1,800 → 1,790 |
-| `sol-long` | long | 40 SOL | 05-01 10:00 → 05-02 02:00 | 150.0 → 151.5 |
+| `aaa-long` | long | 0.2 AAA | 05-01 06:00 → 05-02 12:00 | 95,000 → 96,200 |
+| `bbb-short` | short | 5 BBB | 05-01 07:30 → 05-02 07:30 | 1,800 → 1,790 |
+| `ccc-long` | long | 40 CCC | 05-01 10:00 → 05-02 02:00 | 150.0 → 151.5 |
 
-The funding file has every BTC and ETH print, but **SOL's 05-02 00:00 print is missing**.
+The funding file has every AAA and BBB print, but **CCC's 05-02 00:00 print is missing**.
 
 ## Ask Claude
 
@@ -27,14 +27,14 @@ python3 -I skills/perp-pnl-ledger/scripts/perp_ledger.py < examples/perp-pnl-led
 
 | Position | Price P&L | Fees | Funding | Funding events | Net |
 |---|---:|---:|---:|---:|---:|
-| `btc-long` | 240.00 | 17.21 | **−8.81** | 4 | 213.98 |
-| `eth-short` | 50.00 | 5.84 | **+5.66** | 3 | 49.82 |
-| `sol-long` | 60.00 | 5.43 | **null** | 2 | **null** |
+| `aaa-long` | 240.00 | 17.21 | **−8.81** | 4 | 213.98 |
+| `bbb-short` | 50.00 | 5.84 | **+5.66** | 3 | 49.82 |
+| `ccc-long` | 60.00 | 5.43 | **null** | 2 | **null** |
 | **Total** | 350.00 | 28.48 | **null** | | **null** (321.52 before funding) |
 
-`sol-long` reports `"missing_funding_times": ["2025-05-02T00:00:00Z"]`.
+`ccc-long` reports `"missing_funding_times": ["2025-05-02T00:00:00Z"]`.
 
-### Check by hand (BTC)
+### Check by hand (AAA)
 
 - Price: 0.2 × (96,200 − 95,000) = **240.00**
 - Fees: 0.2 × 95,000 × 4.5 bp + 0.2 × 96,200 × 4.5 bp = 8.55 + 8.658 = **17.208**
@@ -44,10 +44,10 @@ python3 -I skills/perp-pnl-ledger/scripts/perp_ledger.py < examples/perp-pnl-led
 ## How to read it
 
 - **Funding has opposite signs by side.** The long paid about 4% of its price P&L in funding. The short *received* funding, which added about 11% to its result. In a sustained positive-funding regime this asymmetry matters.
-- **The missing print is not zero.** Setting it to zero would silently overstate the SOL long, which would have paid funding if the rate was positive. The book total is therefore reported as **321.52 before funding**, with funding unknown, until the print is recovered.
+- **The missing print is not zero.** Setting it to zero would silently overstate the CCC long, which would have paid funding if the rate was positive. The book total is therefore reported as **321.52 before funding**, with funding unknown, until the print is recovered.
 - **The boundary rule matters.** With `end_inclusive`, a position opened exactly at a funding time would skip it and one closed exactly at a funding time would pay it. Use your venue's documented rule.
 
-**Conclusion to report:** "Price +350.00, fees −28.48. Funding is known for BTC (−8.81) and ETH (+5.66) but unknown for SOL (one missing print), so the book net is 321.52 before funding."
+**Conclusion to report:** "Price +350.00, fees −28.48. Funding is known for AAA (−8.81) and BBB (+5.66) but unknown for CCC (one missing print), so the book net is 321.52 before funding."
 
 ---
 
@@ -57,7 +57,7 @@ python3 -I skills/perp-pnl-ledger/scripts/perp_ledger.py < examples/perp-pnl-led
 
 ### Situation
 
-A **short of 10,000 XYZ** is held for 24 hours, 06-10 02:00 → 06-11 02:00, and the price rises from 0.500 to 0.560. Shorts are crowded, so funding is strongly negative and **shorts pay longs**. The 08:00 settlement hits the funding floor, and the venue moves XYZ from 8-hour to **hourly** settlement from 09:00. Since 2025-05-02, Binance documents this behaviour for its USDⓈ-M perpetuals: the switch happens without a separate announcement and is not reversed automatically.
+A **short of 10,000 XYZ** is held for 24 hours, 06-10 02:00 → 06-11 02:00, and the price rises from 0.500 to 0.560. Shorts are crowded, so funding is strongly negative and **shorts pay longs**. The 08:00 settlement hits the funding floor, and the venue moves XYZ from 8-hour to **hourly** settlement from 09:00. Some venues do this automatically, without a separate announcement, and don't switch back on their own (see the reference in the skill).
 
 A backtester that assumes "3 funding prints a day" only charges 08:00, 16:00 and 00:00.
 

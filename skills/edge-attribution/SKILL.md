@@ -7,9 +7,9 @@ description: Separate a trading signal's apparent edge into market direction, as
 
 **Question this answers:** is this profit skill, or just exposure the market paid for?
 
-A long-only crypto strategy in a bull market looks good almost regardless of what it selects. Raw returns cannot tell timing, selection and luck apart. Benchmarks over the same window can.
+A long-only strategy in a rising market looks good almost regardless of what it selects. Raw returns cannot tell timing, selection and luck apart. Benchmarks over the same window can.
 
-Use it for event-driven or discretionary-rule strategies with clear entry and exit times. For a continuously held book, use the beta check in section 4. For a full factor decomposition, regress the returns on factor returns (e.g. market, size and momentum for crypto, as in Liu, Tsyvinski & Wu, 2022).
+Use it for event-driven or discretionary-rule strategies with clear entry and exit times. For a continuously held book, use the beta check in section 4. For a full factor decomposition, regress the returns on the factor returns of your asset class (e.g. Fama & French, 1993 for equities, or Liu, Tsyvinski & Wu, 2022 for crypto assets).
 
 ## 1. Build benchmarks over the same windows
 
@@ -45,13 +45,13 @@ For each leg: `net = sign × raw_return − cost`, with sign +1 for long and −
 
 ## 4. Book-level check: hidden market beta
 
-A dollar-neutral long/short book is **not** beta-neutral when the longs and shorts have different betas: for example, long high-beta alts and short low-beta ones. In a rising market that difference looks like alpha.
+A dollar-neutral long/short book is **not** beta-neutral when the longs and shorts have different betas: for example, long high-beta assets and short low-beta ones. In a rising market that difference looks like alpha.
 
 ```bash
 python3 -I scripts/book_beta.py < book.json   # rows of {time, book, market, optional long, short}
 ```
 
-- **`beta`, `t_beta_nw`:** the OLS beta of the book on the market (e.g. BTC), with Newey-West standard errors. A significant beta means part of the P&L is market exposure.
+- **`beta`, `t_beta_nw`:** the OLS beta of the book on the market (an index, or the largest asset in the universe), with Newey-West standard errors. A significant beta means part of the P&L is market exposure.
 - **`alpha_annual`, `t_alpha_nw`:** what is left after beta. This is the number to defend.
 - **`sharpe_annual_hedged` vs `sharpe_annual_book`:** the Sharpe ratio after removing `beta × market`.
 - **`mean_annual_from_beta`:** the part of the annual mean explained by beta times the realised market return.
@@ -68,6 +68,7 @@ Give per side: the trade count, mean net, mean benchmark, mean excess, clustered
 
 ## References
 
-- Y. Liu, A. Tsyvinski, X. Wu (2022), "Common Risk Factors in Cryptocurrency", *Journal of Finance* 77(2).
+- E. Fama, K. French (1993), "Common Risk Factors in the Returns on Stocks and Bonds", *Journal of Financial Economics* 33(1).
+- Y. Liu, A. Tsyvinski, X. Wu (2022), "Common Risk Factors in Cryptocurrency", *Journal of Finance* 77(2): the equivalent factors for crypto assets.
 - A. C. Cameron, D. L. Miller (2015), "A Practitioner's Guide to Cluster-Robust Inference", *Journal of Human Resources* 50(2).
 - W. Newey, K. West (1987), "A Simple, Positive Semi-Definite, Heteroskedasticity and Autocorrelation Consistent Covariance Matrix", *Econometrica* 55(3).

@@ -11,10 +11,10 @@ def t(tid, asset, side, a, b, pnl, reason="signal"):
 
 
 TRADES = [
-    t("t1", "ETH", "long", "2025-01-01T00:00:00Z", "2025-01-01T04:00:00Z", 1.0, "stop"),
-    t("t2", "ETH", "long", "2025-01-01T02:00:00Z", "2025-01-01T14:00:00Z", -2.0, "stop"),
-    t("t3", "BTC", "short", "2025-01-02T00:00:00Z", "2025-01-05T00:00:00Z", 10.0, "target"),
-    t("t4", "BTC", "short", "2025-01-05T00:00:00Z", "2025-01-06T01:00:00Z", 3.0, "time"),
+    t("t1", "BBB", "long", "2025-01-01T00:00:00Z", "2025-01-01T04:00:00Z", 1.0, "stop"),
+    t("t2", "BBB", "long", "2025-01-01T02:00:00Z", "2025-01-01T14:00:00Z", -2.0, "stop"),
+    t("t3", "AAA", "short", "2025-01-02T00:00:00Z", "2025-01-05T00:00:00Z", 10.0, "target"),
+    t("t4", "AAA", "short", "2025-01-05T00:00:00Z", "2025-01-06T01:00:00Z", 3.0, "time"),
 ]
 
 
@@ -58,7 +58,7 @@ class LedgerProfile(unittest.TestCase):
                                                     "capacity": {"max_per_asset_side": 1}})
         self.assertEqual(code, 0, err)
         cap = out["capacity"]
-        # t2 enters while t1 (same ETH long) is open; t4 enters exactly when t3 exits.
+        # t2 enters while t1 (same BBB long) is open; t4 enters exactly when t3 exits.
         self.assertEqual(cap["skipped"], [{"id": "t2", "reason": "asset_side_full", "pnl": -2.0}])
         self.assertEqual(cap["admitted"], 3)
         self.assertAlmostEqual(cap["pnl_all_trades"], 12.0)
@@ -75,7 +75,7 @@ class LedgerProfile(unittest.TestCase):
         self.assertIn("max_per_asset_side", err)
 
     def test_exit_before_entry_is_rejected(self):
-        bad = [t("x", "ETH", "long", "2025-01-02T00:00:00Z", "2025-01-01T00:00:00Z", 0.0)]
+        bad = [t("x", "BBB", "long", "2025-01-02T00:00:00Z", "2025-01-01T00:00:00Z", 0.0)]
         code, _, err = run_script(SKILL, SCRIPT, {"trades": bad})
         self.assertEqual(code, 2)
         self.assertIn("after entry_time", err)

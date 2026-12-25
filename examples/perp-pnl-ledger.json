@@ -3,32 +3,32 @@
   "funding_anchor": "2025-05-01T00:00:00Z",
   "funding_boundary": "start_inclusive",
   "positions": [
-    {"id": "btc-long", "asset": "BTC", "side": "long", "qty": 0.2,
+    {"id": "aaa-long", "asset": "AAA", "side": "long", "qty": 0.2,
      "entry_time": "2025-05-01T06:00:00Z", "entry_price": 95000,
      "exit_time": "2025-05-02T12:00:00Z", "exit_price": 96200,
      "entry_fee_bps": 4.5, "exit_fee_bps": 4.5},
-    {"id": "eth-short", "asset": "ETH", "side": "short", "qty": 5,
+    {"id": "bbb-short", "asset": "BBB", "side": "short", "qty": 5,
      "entry_time": "2025-05-01T07:30:00Z", "entry_price": 1800,
      "exit_time": "2025-05-02T07:30:00Z", "exit_price": 1790,
      "entry_fee_bps": 4.5, "exit_fee_bps": 2.0},
-    {"id": "sol-long", "asset": "SOL", "side": "long", "qty": 40,
+    {"id": "ccc-long", "asset": "CCC", "side": "long", "qty": 40,
      "entry_time": "2025-05-01T10:00:00Z", "entry_price": 150,
      "exit_time": "2025-05-02T02:00:00Z", "exit_price": 151.5,
      "entry_fee_bps": 4.5, "exit_fee_bps": 4.5}
   ],
   "funding": {
-    "BTC": [
+    "AAA": [
       {"time": "2025-05-01T08:00:00Z", "rate": 0.00012, "mark_price": 95300},
       {"time": "2025-05-01T16:00:00Z", "rate": 0.00015, "mark_price": 95800},
       {"time": "2025-05-02T00:00:00Z", "rate": 0.00010, "mark_price": 95900},
       {"time": "2025-05-02T08:00:00Z", "rate": 0.00009, "mark_price": 96100}
     ],
-    "ETH": [
+    "BBB": [
       {"time": "2025-05-01T08:00:00Z", "rate": 0.00020, "mark_price": 1802},
       {"time": "2025-05-01T16:00:00Z", "rate": 0.00025, "mark_price": 1795},
       {"time": "2025-05-02T00:00:00Z", "rate": 0.00018, "mark_price": 1793}
     ],
-    "SOL": [
+    "CCC": [
       {"time": "2025-05-01T16:00:00Z", "rate": 0.00030, "mark_price": 151.0}
     ]
   }

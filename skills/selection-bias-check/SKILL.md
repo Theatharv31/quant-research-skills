@@ -78,7 +78,7 @@ echo '{"reality_check": {"strategies": {...}, "benchmark": [...], "n_boot": 2000
 ## 6. Robustness that corrections cannot give
 
 - **Chronological holdout.** Freeze the rule before seeing new data, with a timestamped spec.
-- **Stability across sub-periods, assets and sides.** An edge that lives in one month, one coin or one regime is fragile.
+- **Stability across sub-periods, assets and sides.** An edge that lives in one month, one asset or one regime is fragile.
 
 ## 7. Report
 

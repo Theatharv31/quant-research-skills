@@ -170,8 +170,8 @@ At L = 0 the slope variance reduces to the heteroskedasticity-robust (HC0) form 
 - **Assets in the sample.** Those whose window intersects the sample.
 - **Alive at the end.** listed ≤ sample_end < delisted (or never delisted).
 - **Bars.**
-  - Expected bars run from the first to the last on-grid bar, every bar_seconds.
-  - Returns are close-to-close log returns between adjacent grid bars only, never across a gap.
+  - Expected bars run from the first to the last on-grid bar: every bar_seconds from the anchor (continuous trading), or every time in `calendar` (session trading; the venue's own calendar supplies holidays, half days and DST).
+  - Returns are close-to-close log returns between adjacent grid bars only, never across a gap. With a calendar, adjacent means consecutive calendar times, so the return from one session's close to the next session's first bar is included.
   - Outliers satisfy |r − median| > k·MAD (Leys et al., 2013).
   - A stale run is ≥ `stale_run` consecutive identical closes.
 

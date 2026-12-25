@@ -8,13 +8,13 @@ Standard library only. Timestamps: ISO 8601 with an offset, or
 {
   "n_buckets": 5,                          # optional: signal-strength buckets
   "decisions": [                           # what the backtest traded
-    {"id": "d1", "asset": "BTC", "side": "buy" | "sell", "time": <ts>,
+    {"id": "d1", "asset": "AAA", "side": "buy" | "sell", "time": <ts>,
      "price": 60000, "qty": 0.5,
      "signal": 1.8,                        # optional: strength used for bucketing
      "pnl": 42.0}                          # optional: backtest P&L attributed to the decision
   ],
   "fills": [                               # what actually executed; several fills per decision allowed
-    {"decision_id": "d1", "asset": "BTC", "side": "buy", "time": <ts>,
+    {"decision_id": "d1", "asset": "AAA", "side": "buy", "time": <ts>,
      "price": 60012, "qty": 0.3, "fee": 7.2}
   ]
 }

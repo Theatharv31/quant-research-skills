@@ -9,7 +9,7 @@ Standard library only. Timestamps: ISO 8601 with an offset, or
   "horizon_edges_hours": [6, 24, 72],   # bucket edges: <=6, (6,24], (24,72], >72
   "stated_horizon_hours": [6, 72],      # optional: the horizon the strategy claims, (lo, hi]
   "trades": [
-    {"id": "t1", "strategy": "s1", "asset": "ETH", "side": "long" | "short",
+    {"id": "t1", "strategy": "s1", "asset": "BBB", "side": "long" | "short",
      "entry_time": <ts>, "exit_time": <ts>, "pnl": 1.25, "exit_reason": "target"}
   ]
 }

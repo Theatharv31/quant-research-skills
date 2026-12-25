@@ -1,6 +1,6 @@
 ---
 name: perp-pnl-ledger
-description: Compute perpetual-futures position P&L with price moves, trading fees and funding payments kept as separate signed cash flows, reporting missing funding as unknown rather than zero. Use when backtesting or reconciling perp strategies on venues such as Binance, Bybit, OKX or Hyperliquid, or when funding could change the sign of a result.
+description: Compute perpetual-futures position P&L with price moves, trading fees and funding payments kept as separate signed cash flows, reporting missing funding as unknown rather than zero. Use when backtesting or reconciling a strategy in perpetual futures on any venue, or when funding could change the sign of a result.
 ---
 
 # Perpetual-futures P&L ledger
@@ -9,11 +9,11 @@ description: Compute perpetual-futures position P&L with price moves, trading fe
 
 Funding often decides whether a perp strategy is profitable, especially for multi-day holds or crowded trades. Folding it into a return series hides that. Treating missing funding as zero hides it even more.
 
-Use it for position-level P&L of linear (USD-margined) perpetuals. Don't use it for inverse (coin-margined) contracts, where P&L is in the base coin. Adapt the formula for those.
+Use it for position-level P&L of linear perpetuals (margined and settled in the quote currency). Don't use it for inverse contracts, which settle in the base asset. Adapt the formula for those. The same structure (price, fees and a periodic financing payment, kept separate) also fits CFD or swap financing if you supply those rates as `funding`.
 
 ## 1. Settle the venue conventions first (and write them down)
 
-- **Funding interval, per market and per period.** It differs between venues, e.g. 8h on many centralised venues and 1h on others, and it can change for one market in the middle of a sample. Binance, for example, documents automatic switches of individual perpetuals to a shorter interval after funding settles at its cap or floor. Check the venue's documentation and announcements for each market and period. Declare every change in `funding_schedule`.
+- **Funding interval, per market and per period.** It differs between venues (8h and 1h are both common), and it can change for one market in the middle of a sample. Some venues switch an individual market to a shorter interval automatically, for example after funding settles at its cap or floor (see References). Check the venue's documentation and announcements for each market and period. Declare every change in `funding_schedule`.
 - **Boundary rule.** Does a position opened or closed *exactly* at a funding time pay that interval? The helper requires you to choose (`start_inclusive`: entry ≤ t < exit, or `end_inclusive`: entry < t ≤ exit) instead of guessing.
 - **Price basis.** Which price is funding notional computed on (mark, index or oracle), and which fee tier applies (maker or taker)?
 - **Sign.** With a positive rate, longs pay shorts. The cash flow is `−sign × qty × price × rate`.
@@ -53,4 +53,4 @@ Give totals for price, fees, funding and net, plus the list of positions with un
 
 - S. He, A. Manela, O. Ross, V. von Wachter (2022), "Fundamentals of Perpetual Futures", arXiv:2212.06888.
 - Venue documentation for funding intervals, caps, price basis and settlement timing (check the version in force for your sample period).
-- Binance (2025-04-25), "Important Updates on Funding Rate Settlement Frequency of USDⓈ-M Perpetual Contracts (2025-05-02)": from 2025-05-02 a contract whose previous settlement reached the funding cap or floor moves to hourly settlement from the next hour, without a separate announcement, and is not automatically reverted. https://www.binance.com/en/support/announcement/3243c81a35bd4f0c86a37315c3dc96cc
+- Example of an automatic interval change: Binance (2025-04-25), "Important Updates on Funding Rate Settlement Frequency of USDⓈ-M Perpetual Contracts (2025-05-02)": from 2025-05-02 a contract whose previous settlement reached the funding cap or floor moves to hourly settlement from the next hour, without a separate announcement, and is not automatically reverted. https://www.binance.com/en/support/announcement/3243c81a35bd4f0c86a37315c3dc96cc

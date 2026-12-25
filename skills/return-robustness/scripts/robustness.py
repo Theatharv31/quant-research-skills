@@ -7,7 +7,7 @@ Standard library only.
 
 {
   "periods_per_year": 365,
-  "returns": [{"time": "2024-01-01T00:00:00Z", "r": 0.0012, "regime": "btc_up"}],
+  "returns": [{"time": "2024-01-01T00:00:00Z", "r": 0.0012, "regime": "market_up"}],
   "max_lag": 10,                    # optional: lags for ACF, Newey-West and Lo
   "offsets": {"00h": [...], "08h": [...], "16h": [...]},   # optional
   "reported_offset": "00h"          # optional: the variant that was reported
@@ -15,7 +15,7 @@ Standard library only.
 
 "returns" are per-period strategy returns in strictly increasing time order
 (timestamps ISO 8601 with an offset). "regime" is an optional label per period,
-which must be fixed from information available at that time (e.g. trailing BTC
+which must be fixed from information available at that time (e.g. trailing market-index
 trend), not from the strategy's own results.
 
 Serial correlation (lags k = 1..L; L = max_lag, default floor(4 (T/100)^(2/9))):

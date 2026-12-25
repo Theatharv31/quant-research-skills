@@ -5,13 +5,13 @@
 
 ## Situation
 
-A crypto strategy decides at **08:00:00 UTC** every day. Its features:
+A strategy decides at **08:00:00 UTC** every day. Its features:
 
 | Feature | What it is |
 |---|---|
-| `btc_1h_close` | close of the 07:00–08:00 hourly bar |
-| `btc_4h_close` | close of the 04:00–08:00 four-hour bar |
-| `btc_4h_close_prev` | close of the 00:00–04:00 four-hour bar |
+| `idx_1h_close` | close of the 07:00–08:00 hourly bar |
+| `idx_4h_close` | close of the 04:00–08:00 four-hour bar |
+| `idx_4h_close_prev` | close of the 00:00–04:00 four-hour bar |
 | `funding_settled_0800` | funding rate settled at 08:00 |
 | `open_interest_daily` | daily open-interest snapshot for 00:00, published 00:10 |
 | `sentiment_score` | a third-party score stamped 07:30, with no publication log |
@@ -33,9 +33,9 @@ Availability (excerpt of the real output):
 
 | Input | Status | Margin (s) | Why |
 |---|---|---:|---|
-| `btc_1h_close` | **late** | −3 | bar closes 08:00:00 but is ingested 08:00:03 |
-| `btc_4h_close` | **late** | −3 | same: the bar ending at the decision cannot be used at the decision |
-| `btc_4h_close_prev` | available | 14,397 | previous completed bar |
+| `idx_1h_close` | **late** | −3 | bar closes 08:00:00 but is ingested 08:00:03 |
+| `idx_4h_close` | **late** | −3 | same: the bar ending at the decision cannot be used at the decision |
+| `idx_4h_close_prev` | available | 14,397 | previous completed bar |
 | `funding_settled_0800` | **tie** | 0 | known *exactly* at the decision, so the ordering rule must be stated |
 | `open_interest_daily` | available | 28,080 | published 00:10, ingested 00:12 |
 | `sentiment_score` | **unverified** | 1,800 | no publication or ingestion clock |
@@ -53,7 +53,7 @@ Purge for a February test window (labels span 3 days, 2-day embargo):
 
 ## How to read it
 
-- **Two features are look-ahead.** Using the bar that closes *at* the decision is the most common crypto backtest leak. Fix it by deciding a few seconds after the close (and modelling that delay), or by using the previous bar.
+- **Two features are look-ahead.** Using the bar that closes *at* the decision is one of the most common backtest leaks, in any market. Fix it by deciding a few seconds after the close (and modelling that delay), or by using the previous bar.
 - **The funding tie is a decision, not a pass.** Whether the 08:00 settlement is usable at 08:00:00 depends on the venue's publication timing. Either delay the decision or use the previous funding print.
 - **`unverified` is a gap.** Without a publication log, the sentiment feature can't be shown to be point-in-time. Get the vendor's timestamps, or add a conservative assumed delay and say so.
 - **Purge.** `jan-30` and `feb-27` have labels that overlap the test month, so training on them leaks test-period prices. `mar-01` starts within the embargo right after the test window.

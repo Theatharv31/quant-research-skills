@@ -11,8 +11,8 @@ Standard library only.
   "cost_bps": [0, 5, 10, 20],              # optional: cost per unit of traded notional, one way
   "buffers": [0, 0.02],                    # optional: no-trade band widths in weight units
   "periods": [
-    {"time": "2025-01-01", "weights": {"BTC": 0.5, "ETH": -0.5},
-                           "returns": {"BTC": 0.012, "ETH": 0.004}}
+    {"time": "2025-01-01", "weights": {"AAA": 0.5, "BBB": -0.5},
+                           "returns": {"AAA": 0.012, "BBB": 0.004}}
   ]
 }
 

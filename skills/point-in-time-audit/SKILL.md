@@ -14,7 +14,7 @@ Use it for backtests, feature pipelines and ML labelling. Don't use it for code-
 1. Write down the exact claim being tested, the decision cadence (e.g. "rebalance at every 00:00 UTC") and the data sources.
 2. For every input, record up to four clocks:
    - **event time**: the period the value describes, or when the bar *closes*. A 4h candle opened at 08:00 is not known until 12:00.
-   - **publication time**: when the source made it public. Funding rates, open interest, on-chain metrics and macro data are often published late or revised.
+   - **publication time**: when the source made it public. Fundamentals, analyst estimates, index constituents, macro data, funding rates and alternative data are often published late or revised.
    - **ingestion time**: when your system stored it. Live trading can only use data once it's ingested.
    - **decision time**: when the order is generated.
 3. Any clock you cannot evidence is **unknown**. Do not assume it equals the event time.
@@ -33,7 +33,7 @@ Statuses: `available`, `late` (known only after the decision), `tie` (known exac
 
 For each fitted or chosen element, confirm it uses only information up to its own decision time:
 
-- **Universe membership.** Was the asset listed, liquid and tradable then? Delisted coins must stay in history (no survivorship bias).
+- **Universe membership.** Was the asset listed, liquid and tradable then? Delisted assets must stay in history (no survivorship bias).
 - **Normalisation and scaling.** Are z-scores, ranks, volatility scalers and regime thresholds computed on past data only? Look for full-sample means and standard deviations.
 - **Parameter and model choices.** Hyper-parameters, feature selection, thresholds, direction (long/short) and exit rules must be fitted inside the training window.
 - **Execution.** If the signal uses the close of bar t, the fill can't be at that same close. Model latency, the next tradable price and orders that don't fill.
@@ -58,7 +58,7 @@ Choose the embargo before looking at results, at least as long as the serial cor
 
 ## 6. Report
 
-Return three lists: **passed** (with the evidence), **failed** (with the leaking input and by how much), and **unresolved** (missing clocks). If anything is unresolved, narrow the claim. For example: "valid if funding rates were published within 1 minute".
+Return three lists: **passed** (with the evidence), **failed** (with the leaking input and by how much), and **unresolved** (missing clocks). If anything is unresolved, narrow the claim. For example: "valid if the earnings data was published before the next session open".
 
 ## References
 

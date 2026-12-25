@@ -10,7 +10,7 @@ Standard library only.
   "rows": [
     {"time": "2025-01-01T00:00:00Z",
      "book": 0.0012,                 # book return for the period (fraction of equity)
-     "market": 0.0150,               # market return for the same period (e.g. BTC)
+     "market": 0.0150,               # market return for the same period (an index, or the largest asset)
      "long": 0.0080, "short": -0.0068}   # optional: P&L of each leg / equity
   ]
 }

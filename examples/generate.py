@@ -72,11 +72,11 @@ def robustness_example() -> dict:
     rng = random.Random(20260103)
     days = 1096                                    # 2023-01-01 .. 2025-12-31
     drift = {2023: 0.0001, 2024: 0.0030, 2025: 0.0002}
-    btc, trail, prev, rows = [], [], 0.0, []
+    mkt, trail, prev, rows = [], [], 0.0, []
     for d in range(days):
         year = 2023 + (d >= 365) + (d >= 731)
-        btc.append(rng.gauss(0.0008, 0.03))
-        regime = "btc_up_30d" if sum(btc[-31:-1]) > 0 else "btc_down_30d"   # trailing, known at t
+        mkt.append(rng.gauss(0.0008, 0.03))
+        regime = "mkt_up_30d" if sum(mkt[-31:-1]) > 0 else "mkt_down_30d"   # trailing, known at t
         r = drift[year] + 0.15 * prev + rng.gauss(0.0, 0.012)
         prev = r - drift[year]
         rows.append({"time": _day(d), "r": round(r, 6), "regime": regime})
@@ -88,8 +88,8 @@ def robustness_example() -> dict:
 
 
 def beta_example() -> dict:
-    """A dollar-neutral daily book over one year: long high-beta alts, short
-    lower-beta alts, in a rising market. Leg P&L is per unit of equity."""
+    """A dollar-neutral daily book over one year: long high-beta assets, short
+    lower-beta assets, in a rising market. Leg P&L is per unit of equity."""
     rng = random.Random(20260104)
     rows = []
     for d in range(365):
