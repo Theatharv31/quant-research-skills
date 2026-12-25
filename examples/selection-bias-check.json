@@ -1,0 +1,23 @@
+{
+  "pvalues": {
+    "alpha": 0.05,
+    "values": {
+      "rsi_14_lt_25": 0.0004, "rsi_14_lt_30": 0.0031, "rsi_7_lt_20": 0.0120,
+      "bb_20_2_lower": 0.0210, "bb_20_25_lower": 0.0380, "drop_3pct_1h": 0.0450,
+      "drop_5pct_4h": 0.0610, "vol_spike_2x": 0.0920, "vol_spike_3x": 0.1400,
+      "funding_lt_m001": 0.1900, "funding_lt_m002": 0.2600, "oi_drop_5pct": 0.3300,
+      "gap_down_open": 0.4100, "rsi_21_lt_30": 0.4800, "bb_50_2_lower": 0.5500,
+      "drop_2pct_15m": 0.6300, "vol_spike_15x": 0.7200, "oi_drop_10pct": 0.8100,
+      "funding_lt_m003": 0.8800, "gap_down_4h": 0.9500
+    }
+  },
+  "sharpe": {
+    "sr": 0.12,
+    "n_obs": 730,
+    "skew": -0.6,
+    "kurtosis": 6.0,
+    "sr_benchmark": 0.0,
+    "n_trials": 120,
+    "sr_variance": 0.0016
+  }
+}

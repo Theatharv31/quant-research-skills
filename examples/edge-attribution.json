@@ -1,0 +1,21 @@
+{
+  "round_trip_cost_bps": 15,
+  "charge_benchmark": true,
+  "cluster": "entry_day",
+  "trades": [
+    {"id": "L1", "side": "long",  "entry_time": "2025-04-01T08:00:00Z", "asset_return": 0.031,  "benchmark_return": 0.036},
+    {"id": "L2", "side": "long",  "entry_time": "2025-04-01T16:00:00Z", "asset_return": 0.012,  "benchmark_return": 0.019},
+    {"id": "L3", "side": "long",  "entry_time": "2025-04-03T08:00:00Z", "asset_return": -0.008, "benchmark_return": -0.002},
+    {"id": "L4", "side": "long",  "entry_time": "2025-04-04T00:00:00Z", "asset_return": 0.024,  "benchmark_return": 0.021},
+    {"id": "L5", "side": "long",  "entry_time": "2025-04-07T08:00:00Z", "asset_return": 0.018,  "benchmark_return": 0.025},
+    {"id": "L6", "side": "long",  "entry_time": "2025-04-08T12:00:00Z", "asset_return": 0.009,  "benchmark_return": 0.014},
+    {"id": "L7", "side": "long",  "entry_time": "2025-04-10T08:00:00Z", "asset_return": 0.027,  "benchmark_return": 0.030},
+    {"id": "L8", "side": "long",  "entry_time": "2025-04-11T08:00:00Z", "asset_return": -0.004, "benchmark_return": 0.003},
+    {"id": "S1", "side": "short", "entry_time": "2025-04-02T08:00:00Z", "asset_return": 0.006,  "benchmark_return": 0.017},
+    {"id": "S2", "side": "short", "entry_time": "2025-04-03T16:00:00Z", "asset_return": -0.011, "benchmark_return": 0.002},
+    {"id": "S3", "side": "short", "entry_time": "2025-04-05T08:00:00Z", "asset_return": 0.014,  "benchmark_return": 0.022},
+    {"id": "S4", "side": "short", "entry_time": "2025-04-07T20:00:00Z", "asset_return": 0.002,  "benchmark_return": 0.012},
+    {"id": "S5", "side": "short", "entry_time": "2025-04-09T08:00:00Z", "asset_return": -0.006, "benchmark_return": 0.004},
+    {"id": "S6", "side": "short", "entry_time": "2025-04-12T08:00:00Z", "asset_return": 0.010,  "benchmark_return": 0.015}
+  ]
+}
