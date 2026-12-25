@@ -23,9 +23,19 @@ jobs:
         run: python -I -m unittest discover -s tests -v
       - name: Examples run cleanly
         run: |
-          for s in point-in-time-audit:pit_check selection-bias-check:selection \
-                   edge-attribution:attribution perp-pnl-ledger:perp_ledger \
-                   trade-ledger-profile:ledger_profile discovery-funnel:funnel; do
-            skill="${s%%:*}"; script="${s##*:}"
-            python -I "skills/$skill/scripts/$script.py" < "examples/$skill.json" > /dev/null
+          for s in point-in-time-audit:pit_check:point-in-time-audit \
+                   selection-bias-check:selection:selection-bias-check \
+                   selection-bias-check:selection:selection-bias-pbo \
+                   edge-attribution:attribution:edge-attribution \
+                   perp-pnl-ledger:perp_ledger:perp-pnl-ledger \
+                   perp-pnl-ledger:perp_ledger:perp-pnl-ledger-interval-switch \
+                   cost-and-turnover:costs:cost-and-turnover \
+                   trade-ledger-profile:ledger_profile:trade-ledger-profile \
+                   discovery-funnel:funnel:discovery-funnel; do
+            IFS=: read -r skill script example <<< "$s"
+            python -I "skills/$skill/scripts/$script.py" < "examples/$example.json" > /dev/null
           done
+      - name: Generated examples match their generator
+        run: |
+          python -I examples/generate.py pbo | cmp - examples/selection-bias-pbo.json
+          python -I examples/generate.py costs | cmp - examples/cost-and-turnover.json

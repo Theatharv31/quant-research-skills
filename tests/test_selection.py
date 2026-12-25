@@ -81,5 +81,78 @@ class Sharpe(unittest.TestCase):
         self.assertIn("n_trials", err)
 
 
+class MinTRL(unittest.TestCase):
+    def test_psr_at_min_trl_equals_confidence(self):
+        sr, skew, kurt = 0.1, -0.5, 5.0
+        code, out, err = run_script(SKILL, SCRIPT, {"sharpe": {
+            "sr": sr, "n_obs": 400, "skew": skew, "kurtosis": kurt}})
+        self.assertEqual(code, 0, err)
+        need = out["sharpe"]["min_trl"]["n_obs_required"]
+        denom = 1 - skew * sr + (kurt - 1) / 4 * sr * sr
+        self.assertAlmostEqual(need, 1 + denom * (N.inv_cdf(0.95) / sr) ** 2, places=9)
+        # By construction PSR(0) at T = MinTRL is exactly the confidence level.
+        self.assertAlmostEqual(N.cdf(sr * math.sqrt(need - 1) / math.sqrt(denom)), 0.95,
+                               places=12)
+        self.assertTrue(out["sharpe"]["min_trl"]["sufficient"])  # 400 > ~288
+
+    def test_min_trl_null_when_sr_not_above_benchmark(self):
+        code, out, err = run_script(SKILL, SCRIPT, {"sharpe": {
+            "sr": 0.05, "n_obs": 100, "skew": 0, "kurtosis": 3, "sr_benchmark": 0.05}})
+        self.assertEqual(code, 0, err)
+        self.assertIsNone(out["sharpe"]["min_trl"])
+
+    def test_min_trl_against_deflated_hurdle_is_longer(self):
+        code, out, err = run_script(SKILL, SCRIPT, {"sharpe": {
+            "sr": 0.15, "n_obs": 1000, "skew": 0, "kurtosis": 3,
+            "n_trials": 100, "sr_variance": 0.0025}})
+        self.assertEqual(code, 0, err)
+        s = out["sharpe"]
+        self.assertGreater(s["min_trl_vs_sr0"]["n_obs_required"], s["min_trl"]["n_obs_required"])
+
+
+class PBO(unittest.TestCase):
+    def test_hand_computed_anti_persistent_case(self):
+        # Blocks of 2 rows. a wins block 0 but loses block 1; b the reverse.
+        # Split 1 (IS = block 0): a selected, OOS Sharpe a = 1.0607 < b = 3.5355 -> rank 1.
+        # Split 2 (IS = block 1): b selected, OOS Sharpe b = 1.4142 < a = 2.1213 -> rank 1.
+        code, out, err = run_script(SKILL, SCRIPT, {"pbo": {"n_blocks": 2, "returns": {
+            "a": [1, 2, 5, 1], "b": [0.1, 0.3, 2, 3]}}})
+        self.assertEqual(code, 0, err)
+        p = out["pbo"]
+        self.assertEqual(p["n_splits"], 2)
+        self.assertEqual(p["pbo"], 1.0)
+        self.assertAlmostEqual(p["lambda_median"], math.log(0.5))
+        self.assertEqual(p["prob_oos_loss"], 0.0)
+        self.assertIn("warning", p)
+
+    def test_persistent_winner_has_zero_pbo(self):
+        import random
+        rng = random.Random(7)
+        cfgs = {f"c{k:02d}": [rng.gauss(0, 0.01) for _ in range(160)] for k in range(12)}
+        cfgs["winner"] = [x + 0.05 for x in cfgs["c00"]]
+        code, out, err = run_script(SKILL, SCRIPT, {"pbo": {"n_blocks": 8, "returns": cfgs}})
+        self.assertEqual(code, 0, err)
+        p = out["pbo"]
+        self.assertEqual(p["n_splits"], 70)  # C(8, 4)
+        self.assertEqual(p["pbo"], 0.0)
+        self.assertAlmostEqual(p["lambda_median"], math.log(13))  # rank 13 of 13
+        self.assertEqual(p["most_selected"], [{"config": "winner", "splits": 70}])
+
+    def test_pure_noise_is_not_reliably_selected(self):
+        import random
+        rng = random.Random(11)
+        cfgs = {f"c{k:02d}": [rng.gauss(0, 0.01) for _ in range(320)] for k in range(20)}
+        code, out, err = run_script(SKILL, SCRIPT, {"pbo": {"n_blocks": 8, "returns": cfgs}})
+        self.assertEqual(code, 0, err)
+        self.assertGreater(out["pbo"]["pbo"], 0.2)
+        self.assertNotIn("warning", out["pbo"])
+
+    def test_rows_must_divide_into_blocks(self):
+        code, _, err = run_script(SKILL, SCRIPT, {"pbo": {"n_blocks": 4, "returns": {
+            "a": [0.1, 0.2, 0.3, 0.1, 0.2], "b": [0.2, 0.1, 0.0, 0.3, 0.1]}}})
+        self.assertEqual(code, 2)
+        self.assertIn("divisible", err)
+
+
 if __name__ == "__main__":
     unittest.main()
