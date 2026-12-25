@@ -25,7 +25,7 @@ jobs:
         run: |
           for s in point-in-time-audit:pit_check selection-bias-check:selection \
                    edge-attribution:attribution perp-pnl-ledger:perp_ledger \
-                   trade-ledger-profile:ledger_profile; do
+                   trade-ledger-profile:ledger_profile discovery-funnel:funnel; do
             skill="${s%%:*}"; script="${s##*:}"
             python -I "skills/$skill/scripts/$script.py" < "examples/$skill.json" > /dev/null
           done

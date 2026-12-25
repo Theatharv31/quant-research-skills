@@ -1,6 +1,6 @@
 ---
 name: trade-ledger-profile
-description: Profile a closed-trade ledger for holding-period distribution, overlapping positions, peak concurrency, exit-reason mix and dependence on the best trade or day. Use when checking that a backtest trades the horizon it claims, before sizing or capacity estimates, or when a result might rest on a few outliers.
+description: Profile a closed-trade ledger for holding-period distribution, overlapping positions, peak concurrency, slot-capacity limits, exit-reason mix and dependence on the best trade or day. Use when checking that a backtest trades the horizon it claims, before sizing or capacity estimates, or when a result might rest on a few outliers.
 ---
 
 # Trade-ledger profile
@@ -30,7 +30,10 @@ Set `horizon_edges_hours` to buckets that matter for the strategy, and `stated_h
 3. **Overlaps.**
    - Overlapping trades on the same (strategy, asset, side) mean pyramiding or duplicate signals. Check whether the backtest's sizing and capital assumptions allow it.
    - Overlapping trades also make returns serially dependent, so count them before computing t-stats.
-4. **Peak concurrency.** The maximum number of open trades decides capital and margin needs. A per-trade return with no capital model can't be turned into a portfolio return.
+4. **Peak concurrency and capacity.**
+   - The maximum number of open trades decides capital and margin needs. A per-trade return with no capital model can't be turned into a portfolio return.
+   - Add `"capacity": {"max_per_asset_side": N, "max_total": M}` to replay the ledger under slot limits. It shows which trades could not have been taken and the P&L that remains. Trades are admitted in entry order (ties by id), and a slot frees at the trade's exit.
+   - If the skipped trades carry much of the P&L, the backtest needs capital it did not model.
 5. **Concentration.**
    - Compare `total_without_best_trade` and `total_without_best_day` with the total.
    - If removing one trade or one day flips the sign, the evidence is one event, not a strategy.
@@ -44,4 +47,4 @@ Set `horizon_edges_hours` to buckets that matter for the strategy, and `stated_h
 
 ## 4. Report
 
-Give the trade count, horizon summary, share outside the stated horizon, exit-reason table, overlap count, peak concurrency and the two concentration stresses. Say plainly whether the ledger matches the described strategy.
+Give the trade count, horizon summary, share outside the stated horizon, exit-reason table, overlap count, peak concurrency, capacity result (if used) and the two concentration stresses. Say plainly whether the ledger matches the described strategy.

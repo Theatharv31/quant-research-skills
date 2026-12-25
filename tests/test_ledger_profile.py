@@ -53,6 +53,27 @@ class LedgerProfile(unittest.TestCase):
         self.assertEqual(self.out["by_side"]["short"]["count"], 2)
         self.assertAlmostEqual(self.out["by_side"]["long"]["win_rate"], 0.5)
 
+    def test_capacity_per_asset_side(self):
+        code, out, err = run_script(SKILL, SCRIPT, {"trades": TRADES,
+                                                    "capacity": {"max_per_asset_side": 1}})
+        self.assertEqual(code, 0, err)
+        cap = out["capacity"]
+        # t2 enters while t1 (same ETH long) is open; t4 enters exactly when t3 exits.
+        self.assertEqual(cap["skipped"], [{"id": "t2", "reason": "asset_side_full", "pnl": -2.0}])
+        self.assertEqual(cap["admitted"], 3)
+        self.assertAlmostEqual(cap["pnl_all_trades"], 12.0)
+        self.assertAlmostEqual(cap["pnl_admitted"], 14.0)
+
+    def test_capacity_total_limit(self):
+        code, out, err = run_script(SKILL, SCRIPT, {"trades": TRADES, "capacity": {"max_total": 1}})
+        self.assertEqual(code, 0, err)
+        self.assertEqual([s["reason"] for s in out["capacity"]["skipped"]], ["total_full"])
+
+    def test_capacity_needs_a_limit(self):
+        code, _, err = run_script(SKILL, SCRIPT, {"trades": TRADES, "capacity": {}})
+        self.assertEqual(code, 2)
+        self.assertIn("max_per_asset_side", err)
+
     def test_exit_before_entry_is_rejected(self):
         bad = [t("x", "ETH", "long", "2025-01-02T00:00:00Z", "2025-01-01T00:00:00Z", 0.0)]
         code, _, err = run_script(SKILL, SCRIPT, {"trades": bad})

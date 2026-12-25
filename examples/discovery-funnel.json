@@ -1,0 +1,33 @@
+{
+  "funnel": {
+    "stages": ["eligible", "proposed", "scored", "deduplicated", "selected", "traded"],
+    "candidates": [
+      {"id": "L01", "reached": "traded"},
+      {"id": "L02", "reached": "traded"},
+      {"id": "L03", "reached": "traded"},
+      {"id": "L04", "reached": "selected", "drop_reason": "no_fill_capacity"},
+      {"id": "L05", "reached": "deduplicated", "drop_reason": "rank_below_cutoff"},
+      {"id": "L06", "reached": "scored", "drop_reason": "duplicate_of_L01"},
+      {"id": "L07", "reached": "proposed", "drop_reason": "score_below_threshold"},
+      {"id": "L08", "reached": "proposed", "drop_reason": "score_below_threshold"},
+      {"id": "S01", "reached": "proposed", "drop_reason": "score_below_threshold"},
+      {"id": "S02", "reached": "proposed", "drop_reason": "score_below_threshold"},
+      {"id": "S03", "reached": "proposed", "drop_reason": "score_below_threshold"},
+      {"id": "S04", "reached": "proposed", "drop_reason": "score_below_threshold"},
+      {"id": "S05", "reached": "proposed", "drop_reason": "score_below_threshold"},
+      {"id": "S06", "reached": "proposed"},
+      {"id": "S07", "reached": "eligible", "drop_reason": "no_trigger"},
+      {"id": "S08", "reached": "eligible", "drop_reason": "no_trigger"}
+    ],
+    "track": ["S03", "L04"]
+  },
+  "controls": {
+    "baseline": "parent",
+    "arms": {
+      "rule":             [0.012, -0.004, 0.009, 0.015, -0.006, 0.011, 0.003, 0.008],
+      "parent":           [0.010, -0.005, 0.007, 0.012, -0.008, 0.009, 0.002, 0.006, 0.004, -0.003, 0.008, 0.005, -0.002, 0.007],
+      "single_condition": [0.006, -0.007, 0.004, 0.009, -0.010, 0.005, -0.001, 0.003, 0.002, -0.006, 0.004, 0.001, -0.004, 0.003, 0.002, -0.002, 0.001, 0.000],
+      "unconditional":    [0.003, -0.008, 0.002, 0.006, -0.011, 0.002, -0.003, 0.001, 0.000, -0.007, 0.002, -0.001, -0.005, 0.001, 0.001, -0.004, -0.001, -0.002, 0.004, -0.003]
+    }
+  }
+}

@@ -14,6 +14,7 @@ An assistant working on a backtest rarely gets the arithmetic wrong. The errors 
 | Wrong cash flows | Funding ignored, mis-signed, or set to zero when missing | `perp-pnl-ledger` |
 | Wrong population | The ledger trades a different horizon, or the P&L is one outlier | `trade-ledger-profile` |
 | Untestable source | An idea is adopted without a falsifiable statement or a kill rule | `claim-to-test` |
+| Wrong attribution in a search | A side or horizon "doesn't work" because one gate removes it; an added condition is credited with an edge it doesn't add | `discovery-funnel` |
 
 Each of these produces a result that re-computes perfectly, so re-running the calculation doesn't catch it. A written procedure applied *before* the number is interpreted does.
 
@@ -90,6 +91,12 @@ Exposure follows the stated boundary rule: `start_inclusive` (entry ≤ t < exit
 - **Overlap.** Defined within (strategy, asset, side) on half-open intervals [entry, exit). Touching trades do not overlap.
 - **Concurrency.** A sweep where exits are processed before entries at the same instant.
 - **Concentration.** The total without the single best trade, and without the best UTC exit day.
+- **Capacity replay.** Trades are processed in entry order (ties by id). A trade is skipped if the number of open admitted trades for its (asset, side) has reached `max_per_asset_side`, or the total has reached `max_total`. A slot frees at the trade's exit, and a slot freed at t is available to an entry at t.
+
+### Funnel and controls (`funnel.py`)
+
+- **Stage counts.** The count at stage k is the number of candidates whose last passed stage is at or beyond k. Candidates dropping after stage k are tallied by `drop_reason`, and a missing reason is counted as `unrecorded`.
+- **Welch's t.** For arm A against baseline B: t = (x̄_A − x̄_B) / √(s²_A/n_A + s²_B/n_B), with Welch–Satterthwaite degrees of freedom ν = (s²_A/n_A + s²_B/n_B)² / [ (s²_A/n_A)²/(n_A − 1) + (s²_B/n_B)²/(n_B − 1) ] (Welch, 1947). It treats trades as independent.
 
 ## References
 
@@ -105,3 +112,4 @@ Exposure follows the stated boundary rule: `start_inclusive` (entry ≤ t < exit
 - Y. Liu, A. Tsyvinski, X. Wu (2022). Common Risk Factors in Cryptocurrency. *Journal of Finance*, 77(2).
 - S. He, A. Manela, O. Ross, V. von Wachter (2022). Fundamentals of Perpetual Futures. arXiv:2212.06888.
 - E. Chan (2013). *Algorithmic Trading: Winning Strategies and Their Rationale*. Wiley.
+- B. L. Welch (1947). The Generalization of "Student's" Problem when Several Different Population Variances are Involved. *Biometrika*, 34(1–2).

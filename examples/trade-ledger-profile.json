@@ -1,6 +1,7 @@
 {
   "horizon_edges_hours": [6, 24, 72],
   "stated_horizon_hours": [6, 72],
+  "capacity": {"max_per_asset_side": 1},
   "trades": [
     {"id": "T01", "strategy": "dip-buy", "asset": "ETH", "side": "long", "entry_time": "2025-06-02T08:00:00Z", "exit_time": "2025-06-02T10:00:00Z", "pnl": -1.50, "exit_reason": "stop"},
     {"id": "T02", "strategy": "dip-buy", "asset": "ETH", "side": "long", "entry_time": "2025-06-02T09:00:00Z", "exit_time": "2025-06-03T09:00:00Z", "pnl": 2.10, "exit_reason": "time"},
