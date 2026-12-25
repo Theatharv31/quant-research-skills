@@ -15,8 +15,8 @@ jobs:
       matrix:
         python-version: ["3.10", "3.11", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
       - name: Unit tests
@@ -30,6 +30,9 @@ jobs:
                    perp-pnl-ledger:perp_ledger:perp-pnl-ledger \
                    perp-pnl-ledger:perp_ledger:perp-pnl-ledger-interval-switch \
                    cost-and-turnover:costs:cost-and-turnover \
+                   edge-attribution:book_beta:edge-attribution-book-beta \
+                   return-robustness:robustness:return-robustness \
+                   universe-and-data-audit:audit:universe-and-data-audit \
                    trade-ledger-profile:ledger_profile:trade-ledger-profile \
                    discovery-funnel:funnel:discovery-funnel; do
             IFS=: read -r skill script example <<< "$s"
@@ -39,3 +42,6 @@ jobs:
         run: |
           python -I examples/generate.py pbo | cmp - examples/selection-bias-pbo.json
           python -I examples/generate.py costs | cmp - examples/cost-and-turnover.json
+          python -I examples/generate.py robustness | cmp - examples/return-robustness.json
+          python -I examples/generate.py beta | cmp - examples/edge-attribution-book-beta.json
+          python -I examples/generate.py audit | cmp - examples/universe-and-data-audit.json

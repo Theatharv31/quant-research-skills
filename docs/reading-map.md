@@ -1,0 +1,47 @@
+# Reading map
+
+Which books and papers support each skill. This is a pointer for going deeper, not a summary of the books.
+
+**Chapters** are given only where they were checked against the publisher's table of contents. Elsewhere the book is listed as relevant background without a chapter. Formulas the helpers implement are cited from the original papers in [`methodology.md`](methodology.md).
+
+## By skill
+
+| Skill | Books | Key papers |
+|---|---|---|
+| `point-in-time-audit` | López de Prado, *Advances in Financial Machine Learning*, ch. 7 (cross-validation in finance: purging, embargo). Chan, *Quantitative Trading* (look-ahead and data pitfalls) | |
+| `selection-bias-check` | López de Prado, *Advances in Financial Machine Learning*, ch. 11 (dangers of backtesting), 12 (backtesting through cross-validation), 14 (backtest statistics). López de Prado, *Machine Learning for Asset Managers*. Aronson, *Evidence-Based Technical Analysis*, ch. 6 (data-mining bias) and ch. 8–9 (a case study testing thousands of rules). Pardo, *The Evaluation and Optimization of Trading Strategies* | Bailey & López de Prado (2012, 2014); Bailey, Borwein, López de Prado & Zhu (2017); Harvey, Liu & Zhu (2016); White (2000) |
+| `edge-attribution` | Grinold & Kahn, *Active Portfolio Management*. Ilmanen, *Expected Returns*. Narang, *Inside the Black Box* | Liu, Tsyvinski & Wu (2022); Cameron & Miller (2015); Newey & West (1987) |
+| `perp-pnl-ledger` | Harris, *Trading and Exchanges* (market structure background) | He, Manela, Ross & von Wachter (2022); venue funding documentation |
+| `cost-and-turnover` | Isichenko, *Quantitative Portfolio Management*, ch. 5 (trading costs and market elasticity). Carver, *Systematic Trading* (cost budgets, trading speed). Grinold & Kahn, *Active Portfolio Management*. Harris, *Trading and Exchanges*. Bouchaud, Bonart, Donier & Gould, *Trades, Quotes and Prices* (impact, for when linear costs are not enough) | Novy-Marx & Velikov (2016) |
+| `trade-ledger-profile` | Davey, *Building Winning Algorithmic Trading Systems*. Carver, *Systematic Trading* | |
+| `return-robustness` | López de Prado, *Advances in Financial Machine Learning*, ch. 11. Isichenko, *Quantitative Portfolio Management*, ch. 7 (simulation). Pardo, *The Evaluation and Optimization of Trading Strategies* | Lo (2002); Newey & West (1987); Hoffstein (2018), "Quantifying Timing Luck" |
+| `universe-and-data-audit` | Chan, *Quantitative Trading* and *Algorithmic Trading* (survivorship and data errors). Jansen, *Machine Learning for Algorithmic Trading* (data pipelines) | Brown, Goetzmann, Ibbotson & Ross (1992); Elton, Gruber & Blake (1996) |
+| `discovery-funnel` | Aronson, *Evidence-Based Technical Analysis*, ch. 6. López de Prado, *Machine Learning for Asset Managers* | Welch (1947) |
+| `claim-to-test` | Aronson, *Evidence-Based Technical Analysis* (the scientific method applied to trading rules). Chan, *Quantitative Trading* (evaluating published strategies) | Harvey, Liu & Zhu (2016) |
+
+## Books
+
+- D. Aronson (2006), *Evidence-Based Technical Analysis*, Wiley.
+- J.-P. Bouchaud, J. Bonart, J. Donier, M. Gould (2018), *Trades, Quotes and Prices*, Cambridge University Press.
+- R. Carver (2015), *Systematic Trading*, Harriman House.
+- E. Chan (2008; 2nd ed. 2021), *Quantitative Trading*, Wiley.
+- E. Chan (2013), *Algorithmic Trading: Winning Strategies and Their Rationale*, Wiley.
+- K. Davey (2014), *Building Winning Algorithmic Trading Systems*, Wiley.
+- R. Grinold, R. Kahn (2000), *Active Portfolio Management*, 2nd ed., McGraw-Hill.
+- L. Harris (2003), *Trading and Exchanges*, Oxford University Press.
+- A. Ilmanen (2011), *Expected Returns*, Wiley.
+- M. Isichenko (2021), *Quantitative Portfolio Management*, Wiley.
+- S. Jansen (2020), *Machine Learning for Algorithmic Trading*, 2nd ed., Packt.
+- M. López de Prado (2018), *Advances in Financial Machine Learning*, Wiley.
+- M. López de Prado (2020), *Machine Learning for Asset Managers*, Cambridge University Press.
+- R. Narang (2013), *Inside the Black Box*, 2nd ed., Wiley.
+- R. Pardo (2008), *The Evaluation and Optimization of Trading Strategies*, 2nd ed., Wiley.
+
+## Using books with an assistant
+
+A skill should hold the **procedure** a book teaches: what to check, in what order, and what would falsify a claim. It should not hold the book's text. When adding a rule from a book:
+
+1. Write it as a testable statement, with the chapter it came from.
+2. Put it in the skill organised by **task** (e.g. robustness, costs), not by author.
+3. Add a helper and a test if it involves a calculation.
+4. Record how the rule held up on your own data. A rule from a book is a hypothesis until it has been checked on your market.
