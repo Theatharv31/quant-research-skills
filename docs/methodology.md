@@ -15,6 +15,8 @@ An assistant working on a backtest rarely gets the arithmetic wrong. The errors 
 | Wrong cost base | A before-cost Sharpe ratio is reported for a book whose turnover makes it unviable | `cost-and-turnover` |
 | Wrong error model | Autocorrelated returns annualised with √T; one year or one rebalance clock carries the result | `return-robustness` |
 | Wrong universe or data | Today's listings used for the past; gaps, frozen feeds and bad prints treated as prices | `universe-and-data-audit` |
+| Wrong execution assumption | The backtest trades at the signal bar, while the live signal has decayed by the time orders go out | `signal-decay` |
+| Wrong fills | Live slippage, delays and misses differ from the backtest, and concentrate on the strongest signals | `live-vs-backtest` |
 | Wrong population | The ledger trades a different horizon, or the P&L is one outlier | `trade-ledger-profile` |
 | Untestable source | An idea is adopted without a falsifiable statement or a kill rule | `claim-to-test` |
 | Wrong attribution in a search | A side or horizon "doesn't work" because one gate removes it; an added condition is credited with an edge it doesn't add | `discovery-funnel` |
@@ -79,6 +81,47 @@ Combinatorially symmetric cross-validation (Bailey, Borwein, López de Prado & Z
 5. **PBO** = share of splits with λ ≤ 0.
 
 The helper also reports the share of splits in which n* loses out of sample, the OLS slope of n*'s out-of-sample on in-sample Sharpe across splits, and how often each configuration is selected. All splits are enumerated, so the result is deterministic. Sharpe ratios on each half are computed from pooled block sums and sums of squares with the sample (n − 1) variance.
+
+### Reality Check and Romano-Wolf step-down (`selection.py`)
+
+For K strategies with returns r_k,t and a benchmark b_t (default 0), excess returns are f_k,t = r_k,t − b_t, with T_k = √T·mean(f_k).
+
+- **Resampling.** Stationary bootstrap (Politis & Romano, 1994). Blocks start at a uniform index, have Geometric(1/mean_block) length and wrap around the sample end. Every strategy is resampled with the same index sequence. Block sums are taken from prefix sums.
+- **Reality Check** (White, 2000): p = #{b : maxₖ √T(mean*_b(fₖ) − mean(fₖ)) ≥ maxₖ Tₖ} / B.
+- **Romano-Wolf adjusted p-values** (Romano & Wolf, 2005; computation as in Romano & Wolf, 2016). Order strategies by Tₖ descending. pⱼ = #{b : max over strategies j..K of the centred resampled statistic ≥ T₍ⱼ₎} / B, and p_adj,ⱼ = max(p_adj,ⱼ₋₁, pⱼ). The family-wise error rate is controlled at α by rejecting p_adj ≤ α.
+- **Not studentized.** The seed, B and the Monte Carlo standard error √(p(1 − p)/B) are reported.
+
+### Sharpe-ratio difference (`funnel.py`)
+
+Ledoit & Wolf (2008), delta method, for two series on the same dates. Let v = (μ_a, μ_b, γ_a, γ_b), where γ = E[x²] and s² = γ − μ². Then
+
+```
+Δ = μ_a/s_a − μ_b/s_b
+∇Δ = ( γ_a/s_a³, −γ_b/s_b³, −μ_a/(2s_a³), μ_b/(2s_b³) )
+se = √( ∇Δ' Ψ ∇Δ / T ),   z = Δ / se,   p = 2(1 − Φ(|z|))
+```
+
+Ψ is the Newey-West (Bartlett) long-run covariance of yₜ = (aₜ − μ_a, bₜ − μ_b, aₜ² − γ_a, bₜ² − γ_b). Ledoit and Wolf recommend a prewhitened QS kernel or a studentized bootstrap. The Bartlett kernel is a simplification.
+
+### Live reconciliation (`reconcile.py`)
+
+Fills are grouped by decision id. For decision price P, side sign s (+1 buy, −1 sell) and fill VWAP V:
+
+```
+slippage_bps = s·(V − P)/P·10⁴        (positive = cost)
+slippage_cost = slippage_bps/10⁴ · P · filled_qty
+fill_ratio = filled_qty / decided_qty
+delay = first fill time − decision time
+```
+
+Quantiles are nearest-rank. Signal buckets are equal-count groups after sorting by (signal, id). Fills with an unknown decision id, or whose asset or side disagrees with the decision, are reported separately and excluded.
+
+### Signal decay (`decay.py`)
+
+For delay d and period t, IC_t,d = Spearman(signalₜ, returnsₜ₊d) across the assets present in both, using average ranks for ties. A cross-section is used only if it has at least `min_assets` assets.
+
+- **Per delay:** mean IC, sample sd, ICIR = mean / sd, t_iid = mean / (sd/√n), and t_NW with Bartlett weights, as in `robustness.py`.
+- **Half-life:** OLS of ln(mean IC_d) on d over the leading run of delays with a positive mean IC (at least 2 points); half-life = ln 2 / (−slope). The fundamental law (Grinold, 1989), IR ≈ IC·√breadth, is used only for interpretation.
 
 ### Turnover and breakeven cost (`costs.py`)
 
@@ -184,6 +227,12 @@ When a market's interval changes, `funding_schedule` splits time into segments [
 - D. Bailey, M. López de Prado (2012). The Sharpe Ratio Efficient Frontier. *Journal of Risk*, 15(2).
 - D. Bailey, M. López de Prado (2014). The Deflated Sharpe Ratio: Correcting for Selection Bias, Backtest Overfitting and Non-Normality. *Journal of Portfolio Management*, 40(5).
 - D. Bailey, J. Borwein, M. López de Prado, Q. Zhu (2017). The Probability of Backtest Overfitting. *Journal of Computational Finance*, 20(4).
+- D. Politis, J. Romano (1994). The Stationary Bootstrap. *Journal of the American Statistical Association*, 89(428).
+- J. Romano, M. Wolf (2005). Stepwise Multiple Testing as Formalized Data Snooping. *Econometrica*, 73(4).
+- J. Romano, M. Wolf (2016). Efficient Computation of Adjusted p-Values for Resampling-Based Stepdown Multiple Testing. *Statistics & Probability Letters*, 113.
+- O. Ledoit, M. Wolf (2008). Robust Performance Hypothesis Testing with the Sharpe Ratio. *Journal of Empirical Finance*, 15(5).
+- A. Perold (1988). The Implementation Shortfall: Paper versus Reality. *Journal of Portfolio Management*, 14(3).
+- R. Grinold (1989). The Fundamental Law of Active Management. *Journal of Portfolio Management*, 15(3).
 - A. Lo (2002). The Statistics of Sharpe Ratios. *Financial Analysts Journal*, 58(4).
 - W. Newey, K. West (1987). A Simple, Positive Semi-Definite, Heteroskedasticity and Autocorrelation Consistent Covariance Matrix. *Econometrica*, 55(3).
 - C. Hoffstein (2018). Quantifying Timing Luck. Newfound Research blog.

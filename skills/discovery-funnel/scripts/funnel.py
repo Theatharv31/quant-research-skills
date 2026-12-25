@@ -22,6 +22,19 @@ Standard library only. Sections (at least one required):
     Each arm is the list of per-trade net returns that arm produced on the SAME
     opportunity set and period, with the same costs and exit. Reports n, mean, total
     and Welch's t for each arm's mean against the baseline arm.
+
+"sharpe_difference": {"a": [...], "b": [...], "nw_lag": 5}
+    Two per-period return series on the SAME dates (e.g. a rule and its parent run
+    as daily books). Tests H0: SR_a = SR_b with the delta method of Ledoit and Wolf
+    (2008), using a Newey-West (Bartlett) long-run covariance of
+    y_t = (a_t - mu_a, b_t - mu_b, a_t^2 - g_a, b_t^2 - g_b), where g = E[x^2]:
+        f(v)  = mu_a / sqrt(g_a - mu_a^2) - mu_b / sqrt(g_b - mu_b^2)
+        grad  = ( g_a/s_a^3, -g_b/s_b^3, -mu_a/(2 s_a^3), mu_b/(2 s_b^3) ),  s^2 = g - mu^2
+        se    = sqrt(grad' Psi grad / T),   z = f / se,  p = 2 (1 - Phi(|z|))
+    Sharpe ratios here are per period and use the population standard deviation.
+    Ledoit and Wolf prefer a prewhitened quadratic-spectral kernel or a studentized
+    bootstrap; the Bartlett kernel used here is simpler and can be less accurate in
+    small samples.
 """
 
 from __future__ import annotations
@@ -29,6 +42,7 @@ from __future__ import annotations
 import json
 import math
 import sys
+from statistics import NormalDist
 
 
 def _finite(x, field):
@@ -140,6 +154,52 @@ def controls(section: dict) -> dict:
                     "make it optimistic. Compare totals as well as means."}
 
 
+def sharpe_difference(section: dict) -> dict:
+    raw_a, raw_b = section.get("a"), section.get("b")
+    if not isinstance(raw_a, list) or not isinstance(raw_b, list):
+        raise ValueError("sharpe_difference.a and .b must be lists of per-period returns")
+    a = [_finite(x, "sharpe_difference.a[]") for x in raw_a]
+    b = [_finite(x, "sharpe_difference.b[]") for x in raw_b]
+    n = len(a)
+    if n != len(b) or n < 20:
+        raise ValueError("sharpe_difference: a and b need the same length, at least 20")
+    lag = section.get("nw_lag", int(4 * (n / 100) ** (2 / 9)))
+    if isinstance(lag, bool) or not isinstance(lag, int) or not 0 <= lag < n // 2:
+        raise ValueError("sharpe_difference.nw_lag must be an integer from 0 to T/2")
+    mu_a, mu_b = sum(a) / n, sum(b) / n
+    g_a, g_b = sum(x * x for x in a) / n, sum(x * x for x in b) / n
+    var_a, var_b = g_a - mu_a ** 2, g_b - mu_b ** 2
+    if var_a <= 0 or var_b <= 0:
+        raise ValueError("sharpe_difference: a series has zero variance")
+    s_a, s_b = math.sqrt(var_a), math.sqrt(var_b)
+    sr_a, sr_b = mu_a / s_a, mu_b / s_b
+    grad = [g_a / s_a ** 3, -g_b / s_b ** 3, -mu_a / (2 * s_a ** 3), mu_b / (2 * s_b ** 3)]
+    ys = [(x - mu_a, y - mu_b, x * x - g_a, y * y - g_b) for x, y in zip(a, b)]
+    psi = [[0.0] * 4 for _ in range(4)]
+    for l in range(lag + 1):
+        w = 1.0 if l == 0 else 1 - l / (lag + 1)
+        for t in range(l, n):
+            u, v = ys[t], ys[t - l]
+            for i in range(4):
+                for j in range(4):
+                    c = u[i] * v[j] if l == 0 else u[i] * v[j] + u[j] * v[i]
+                    psi[i][j] += w * c / n
+    var = sum(grad[i] * psi[i][j] * grad[j] for i in range(4) for j in range(4)) / n
+    diff = sr_a - sr_b
+    se = math.sqrt(var) if var > 0 else None
+    z = diff / se if se else None
+    corr_num = sum((x - mu_a) * (y - mu_b) for x, y in zip(a, b)) / n
+    return {
+        "n": n, "nw_lag": lag,
+        "sharpe_a": sr_a, "sharpe_b": sr_b, "difference": diff,
+        "se": se, "z": z,
+        "p_value_two_sided": 2 * (1 - NormalDist().cdf(abs(z))) if z is not None else None,
+        "correlation": corr_num / (s_a * s_b),
+        "note": "Per-period Sharpe ratios. Multiply the difference by sqrt(periods per year) "
+                "to annualise it; z and p do not change.",
+    }
+
+
 def main() -> int:
     try:
         payload = json.load(sys.stdin)
@@ -150,8 +210,10 @@ def main() -> int:
             out["funnel"] = funnel(payload["funnel"])
         if "controls" in payload:
             out["controls"] = controls(payload["controls"])
+        if "sharpe_difference" in payload:
+            out["sharpe_difference"] = sharpe_difference(payload["sharpe_difference"])
         if not out:
-            raise ValueError("provide a 'funnel' and/or 'controls' section")
+            raise ValueError("provide at least one of 'funnel', 'controls' or 'sharpe_difference'")
     except (ValueError, TypeError, AttributeError) as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return 2

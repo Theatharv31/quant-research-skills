@@ -38,12 +38,29 @@ Standard library only. Sections (all optional, at least one required):
     PBO = share of splits with lambda <= 0, i.e. the in-sample winner is at or
     below the out-of-sample median. In-sample ties go to the first name in
     sorted order. No randomness is involved.
+
+"reality_check": {"strategies": {"s1": [...], ...}, "benchmark": [...],
+                  "n_boot": 2000, "mean_block": 10, "seed": 1, "alpha": 0.05}
+    White's (2000) Reality Check and the Romano-Wolf (2005) step-down, both on
+    the excess returns f_k,t = r_k,t - b_t (benchmark defaults to 0) and the
+    statistics T_k = sqrt(T) * mean(f_k). Resampling is the stationary bootstrap
+    of Politis and Romano (1994): blocks start at a uniform random index, have
+    geometric length with mean "mean_block", and wrap around. Every strategy is
+    resampled with the same indices, which keeps their correlation.
+        Reality Check p = share of resamples with max_k sqrt(T)(mean*(f_k) - mean(f_k)) >= max_k T_k
+    Romano-Wolf adjusted p-values (Romano and Wolf, 2016): order strategies by
+    T_k descending; p_j = share of resamples whose maximum centred statistic
+    over strategies j..K is >= T_(j); p_adj_j = max(p_adj_(j-1), p_j). A
+    strategy beats the benchmark at level alpha if p_adj <= alpha, controlling
+    the family-wise error rate. Statistics are not studentized. Results depend on
+    the seed through Monte Carlo error, which is reported.
 """
 
 from __future__ import annotations
 
 import json
 import math
+import random
 import sys
 from itertools import combinations
 from statistics import NormalDist
@@ -276,6 +293,118 @@ def pbo_section(section: dict) -> dict:
     return out
 
 
+def _int_in(section, key, default, lo, hi, field):
+    v = section.get(key, default)
+    if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
+        raise ValueError(f"{field} must be an integer from {lo} to {hi}")
+    return v
+
+
+def stationary_blocks(rng, t_len: int, mean_block: int):
+    """(start, length) blocks of a stationary bootstrap sample of length t_len."""
+    p = 1.0 / mean_block
+    blocks, filled = [], 0
+    while filled < t_len:
+        start = rng.randrange(t_len)
+        if p >= 1.0:
+            length = 1
+        else:
+            u = 1.0 - rng.random()                       # (0, 1]
+            length = 1 + int(math.log(u) / math.log(1.0 - p))
+        length = min(length, t_len - filled)
+        blocks.append((start, length))
+        filled += length
+    return blocks
+
+
+def reality_check_section(section: dict) -> dict:
+    raw = section.get("strategies")
+    if not isinstance(raw, dict) or not raw:
+        raise ValueError("reality_check.strategies must be a non-empty object of name -> returns")
+    names = sorted(raw)
+    series = []
+    for name in names:
+        xs = raw[name]
+        if not isinstance(xs, list):
+            raise ValueError(f"reality_check.strategies[{name!r}] must be a list")
+        series.append([_finite(x, f"reality_check.strategies[{name!r}][]") for x in xs])
+    t_len = len(series[0])
+    if t_len < 20 or any(len(s) != t_len for s in series):
+        raise ValueError("reality_check: every strategy needs the same number of returns (>= 20)")
+    bench = section.get("benchmark")
+    if bench is None:
+        bench = [0.0] * t_len
+    else:
+        if not isinstance(bench, list) or len(bench) != t_len:
+            raise ValueError("reality_check.benchmark must have the same length as the strategies")
+        bench = [_finite(x, "reality_check.benchmark[]") for x in bench]
+    n_boot = _int_in(section, "n_boot", 2000, 100, 100_000, "reality_check.n_boot")
+    mean_block = _int_in(section, "mean_block", 10, 1, t_len - 1, "reality_check.mean_block")
+    seed = _int_in(section, "seed", 1, 0, 2 ** 63 - 1, "reality_check.seed")
+    alpha = _finite(section.get("alpha", 0.05), "reality_check.alpha")
+    if not 0 < alpha < 1:
+        raise ValueError("reality_check.alpha must be in (0, 1)")
+
+    root_t = math.sqrt(t_len)
+    excess = [[x - b for x, b in zip(s, bench)] for s in series]
+    means = [sum(f) / t_len for f in excess]
+    stats = [root_t * m for m in means]
+    prefix = []
+    for f in excess:
+        acc, p = 0.0, [0.0]
+        for x in f:
+            acc += x
+            p.append(acc)
+        prefix.append(p)
+    order = sorted(range(len(names)), key=lambda k: (-stats[k], names[k]))
+    k_n = len(order)
+
+    rng = random.Random(seed)
+    v_obs = stats[order[0]]
+    exceed_rc = 0
+    exceed_rw = [0] * k_n
+    for _ in range(n_boot):
+        blocks = stationary_blocks(rng, t_len, mean_block)
+        centred = []
+        for k in range(k_n):
+            p = prefix[k]
+            total = 0.0
+            for start, length in blocks:
+                end = start + length
+                total += (p[end] - p[start]) if end <= t_len else (p[t_len] - p[start]) + p[end - t_len]
+            centred.append(root_t * (total / t_len - means[k]))
+        # suffix maxima over the ordered strategies j..K
+        running = -math.inf
+        suffix = [0.0] * k_n
+        for j in range(k_n - 1, -1, -1):
+            running = max(running, centred[order[j]])
+            suffix[j] = running
+        if suffix[0] >= v_obs:
+            exceed_rc += 1
+        for j in range(k_n):
+            if suffix[j] >= stats[order[j]]:
+                exceed_rw[j] += 1
+
+    p_rc = exceed_rc / n_boot
+    rows, p_adj = [], 0.0
+    for j, k in enumerate(order):
+        p_adj = max(p_adj, exceed_rw[j] / n_boot)
+        rows.append({"strategy": names[k], "mean_excess_per_period": means[k],
+                     "statistic": stats[k], "p_adjusted": p_adj, "rejected": p_adj <= alpha})
+    return {
+        "n_strategies": k_n, "n_obs": t_len,
+        "settings": {"n_boot": n_boot, "mean_block": mean_block, "seed": seed, "alpha": alpha,
+                     "benchmark": "given" if section.get("benchmark") is not None else "zero"},
+        "best": names[order[0]],
+        "reality_check_p": p_rc,
+        "reality_check_mc_se": math.sqrt(p_rc * (1 - p_rc) / n_boot),
+        "romano_wolf": rows,
+        "note": "One-sided: H0 says no strategy beats the benchmark. The Reality Check is "
+                "conservative when many clearly bad strategies are included (Hansen, 2005). "
+                "Rerun with another seed to see the Monte Carlo variation.",
+    }
+
+
 def main() -> int:
     try:
         payload = json.load(sys.stdin)
@@ -288,8 +417,10 @@ def main() -> int:
             out["sharpe"] = sharpe_section(payload["sharpe"])
         if "pbo" in payload:
             out["pbo"] = pbo_section(payload["pbo"])
+        if "reality_check" in payload:
+            out["reality_check"] = reality_check_section(payload["reality_check"])
         if not out:
-            raise ValueError("provide at least one of 'pvalues', 'sharpe' or 'pbo'")
+            raise ValueError("provide at least one of 'pvalues', 'sharpe', 'pbo' or 'reality_check'")
     except (ValueError, TypeError) as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return 2

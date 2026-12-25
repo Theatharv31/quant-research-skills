@@ -154,5 +154,61 @@ class PBO(unittest.TestCase):
         self.assertIn("divisible", err)
 
 
+def noise_family(seed, k, t, strong=None):
+    import random
+    rng = random.Random(seed)
+    fam = {}
+    for j in range(k):
+        xs = [rng.gauss(0, 0.01) for _ in range(t)]
+        m = sum(xs) / t
+        fam[f"n{j:02d}"] = [x - m for x in xs]          # exactly zero mean
+    if strong:
+        fam["strong"] = [rng.gauss(strong, 0.01) for _ in range(t)]
+    return fam
+
+
+class RealityCheck(unittest.TestCase):
+    def test_strong_strategy_found_and_noise_not(self):
+        fam = noise_family(3, 9, 250, strong=0.004)
+        code, out, err = run_script(SKILL, SCRIPT, {"reality_check": {
+            "strategies": fam, "n_boot": 500, "mean_block": 5, "seed": 42}})
+        self.assertEqual(code, 0, err)
+        rc = out["reality_check"]
+        self.assertEqual(rc["best"], "strong")
+        self.assertEqual(rc["reality_check_p"], 0.0)
+        rejected = [r["strategy"] for r in rc["romano_wolf"] if r["rejected"]]
+        self.assertEqual(rejected, ["strong"])
+        p = [r["p_adjusted"] for r in rc["romano_wolf"]]
+        self.assertEqual(p, sorted(p))                       # step-down p-values never decrease
+
+    def test_zero_mean_family_is_not_significant(self):
+        code, out, err = run_script(SKILL, SCRIPT, {"reality_check": {
+            "strategies": noise_family(5, 10, 200), "n_boot": 500, "seed": 7}})
+        self.assertEqual(code, 0, err)
+        self.assertGreater(out["reality_check"]["reality_check_p"], 0.2)
+        self.assertFalse(any(r["rejected"] for r in out["reality_check"]["romano_wolf"]))
+
+    def test_seed_makes_it_reproducible(self):
+        payload = {"reality_check": {"strategies": noise_family(9, 4, 120, strong=0.001),
+                                     "n_boot": 300, "mean_block": 1, "seed": 11}}
+        _, a, _ = run_script(SKILL, SCRIPT, payload)
+        _, b, _ = run_script(SKILL, SCRIPT, payload)
+        self.assertEqual(a, b)
+
+    def test_benchmark_is_subtracted(self):
+        fam = noise_family(2, 3, 100)
+        bench = [0.001] * 100
+        _, out, err = run_script(SKILL, SCRIPT, {"reality_check": {
+            "strategies": fam, "benchmark": bench, "n_boot": 100}})
+        for row in out["reality_check"]["romano_wolf"]:
+            self.assertAlmostEqual(row["mean_excess_per_period"], -0.001, places=12)
+
+    def test_benchmark_length_checked(self):
+        code, _, err = run_script(SKILL, SCRIPT, {"reality_check": {
+            "strategies": noise_family(2, 2, 50), "benchmark": [0.0] * 49}})
+        self.assertEqual(code, 2)
+        self.assertIn("same length", err)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -6,6 +6,10 @@
     python3 -I examples/generate.py robustness > examples/return-robustness.json
     python3 -I examples/generate.py beta  > examples/edge-attribution-book-beta.json
     python3 -I examples/generate.py audit > examples/universe-and-data-audit.json
+    python3 -I examples/generate.py rc    > examples/selection-bias-reality-check.json
+    python3 -I examples/generate.py lw    > examples/discovery-funnel-sharpe-difference.json
+    python3 -I examples/generate.py live  > examples/live-vs-backtest.json
+    python3 -I examples/generate.py decay > examples/signal-decay.json
 
 Standard library only, fixed seeds. The committed JSON files are the reference
 inputs; this script documents how they were made. The data is synthetic and
@@ -145,10 +149,93 @@ def audit_example() -> dict:
                      "series": {"AAA": bars}}}
 
 
+def reality_check_example() -> dict:
+    """30 variants of a daily rule over 500 days against a benchmark basket.
+    One variant (v07) has a true edge of 0.15% per day over the benchmark; the
+    other 29 have none."""
+    rng = random.Random(20260106)
+    days = 500
+    bench = [rng.gauss(0.0005, 0.02) for _ in range(days)]
+    strategies = {}
+    for k in range(30):
+        edge = 0.0015 if k == 7 else 0.0
+        strategies[f"v{k:02d}"] = [round(b + edge + rng.gauss(0.0, 0.01), 6) for b in bench]
+    return {"reality_check": {"strategies": strategies,
+                              "benchmark": [round(b, 6) for b in bench],
+                              "n_boot": 2000, "mean_block": 10, "seed": 1, "alpha": 0.05}}
+
+
+def sharpe_difference_example() -> dict:
+    """A parent rule's daily book (b) and the same rule with an extra filter (a),
+    one year. The filtered book is the parent scaled down plus a small extra edge
+    and its own noise."""
+    rng = random.Random(20260107)
+    parent, rule = [], []
+    for _ in range(365):
+        p = 0.0008 + rng.gauss(0.0, 0.01)
+        parent.append(round(p, 6))
+        rule.append(round(0.8 * p + 0.0004 + rng.gauss(0.0, 0.005), 6))
+    return {"sharpe_difference": {"a": rule, "b": parent, "nw_lag": 5}}
+
+
+def live_example() -> dict:
+    """120 decisions over a week on 6 assets. Slippage and the chance of a missed
+    or partial fill both rise with signal strength (strong signals chase moves)."""
+    from datetime import datetime, timedelta, timezone
+    rng = random.Random(20260108)
+    assets = {"AAA": 100.0, "BBB": 25.0, "CCC": 4.0, "DDD": 60.0, "EEE": 1.5, "FFF": 12.0}
+    start = datetime(2025, 6, 2, tzinfo=timezone.utc)
+    decisions, fills = [], []
+    for i in range(120):
+        asset = sorted(assets)[i % 6]
+        t = start + timedelta(minutes=84 * i)
+        strength = round(rng.expovariate(1.0), 3)
+        side = "buy" if rng.random() < 0.5 else "sell"
+        price = round(assets[asset] * (1 + rng.gauss(0.0, 0.01)), 4)
+        qty = round(1000.0 / price, 3)
+        did = f"d{i + 1:03d}"
+        decisions.append({"id": did, "asset": asset, "side": side,
+                          "time": t.strftime("%Y-%m-%dT%H:%M:%SZ"), "price": price, "qty": qty,
+                          "signal": strength, "pnl": round(4.0 * strength + rng.gauss(0.0, 3.0), 2)})
+        if rng.random() < 0.03 + 0.06 * strength:
+            continue                                            # missed
+        slip_bps = 1.5 + 4.0 * strength + rng.gauss(0.0, 2.0)
+        s = 1 if side == "buy" else -1
+        fill_px = round(price * (1 + s * slip_bps / 10_000), 4)
+        ratio = 1.0 if rng.random() > 0.1 * strength else round(rng.uniform(0.3, 0.9), 2)
+        delay = timedelta(milliseconds=int(300 + rng.expovariate(1 / 700)))
+        fills.append({"decision_id": did, "asset": asset, "side": side,
+                      "time": (t + delay).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
+                      "price": fill_px, "qty": round(qty * ratio, 3),
+                      "fee": round(fill_px * qty * ratio * 0.00045, 4)})
+    fills.append({"decision_id": "manual-1", "asset": "AAA", "side": "buy",
+                  "time": "2025-06-04T10:00:00Z", "price": 101.0, "qty": 5.0, "fee": 0.23})
+    return {"n_buckets": 5, "decisions": decisions, "fills": fills}
+
+
+def decay_example() -> dict:
+    """20 assets, 300 days. The signal is AR(1) with phi = 0.7 and each period's
+    return loads on that period's signal, so the IC at delay d falls like 0.7^d:
+    the true half-life is ln 2 / -ln 0.7 = 1.94 periods."""
+    rng = random.Random(20260109)
+    assets = [f"a{k:02d}" for k in range(20)]
+    phi = 0.7
+    state = {a: rng.gauss(0.0, 1.0) for a in assets}
+    periods = []
+    from datetime import date, timedelta
+    for d in range(300):
+        state = {a: phi * state[a] + (1 - phi * phi) ** 0.5 * rng.gauss(0.0, 1.0) for a in assets}
+        rets = {a: round(0.003 * state[a] + rng.gauss(0.0, 0.03), 5) for a in assets}
+        periods.append({"time": (date(2025, 1, 1) + timedelta(days=d)).isoformat() + "T00:00:00Z",
+                        "signal": {a: round(v, 4) for a, v in state.items()}, "returns": rets})
+    return {"max_delay": 5, "min_assets": 10, "nw_lag": 5, "periods": periods}
+
+
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else ""
     makers = {"pbo": pbo_example, "costs": costs_example, "robustness": robustness_example,
-              "beta": beta_example, "audit": audit_example}
+              "beta": beta_example, "audit": audit_example, "rc": reality_check_example,
+              "lw": sharpe_difference_example, "live": live_example, "decay": decay_example}
     if which not in makers:
         sys.exit("usage: generate.py " + "|".join(makers))
     json.dump(makers[which](), sys.stdout, separators=(",", ":"))
