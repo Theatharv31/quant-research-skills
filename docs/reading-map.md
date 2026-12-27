@@ -8,6 +8,9 @@ Which books and papers support each skill. This is a pointer for going deeper, n
 
 | Skill | Books | Key papers |
 |---|---|---|
+| `single-product-bars` | López de Prado, *Advances in Financial Machine Learning*, ch. 2 (2.3 Bars: standard and information-driven bars; exercises) | Clark (1973); Mandelbrot & Taylor (1967); Ané & Geman (2000); Easley, López de Prado & O'Hara (2012); Lee & Ready (1991); Jarque & Bera (1987) |
+| `multi-product-series` | López de Prado, *Advances in Financial Machine Learning*, ch. 2 (2.4 Dealing with Multi-Product Series: the ETF trick, PCA weights, single future roll) | Avellaneda & Lee (2010); Meucci (2009); Laloux, Cizeau, Bouchaud & Potters (1999) |
+| `bar-sampling-methods` | López de Prado, *Advances in Financial Machine Learning*, ch. 2 (2.5 Sampling Features: sampling for reduction, event-based sampling) and ch. 3 (labelling) | Page (1954); Lam & Yam (1997) |
 | `point-in-time-audit` | López de Prado, *Advances in Financial Machine Learning*, ch. 7 (cross-validation in finance: purging, embargo). Chan, *Quantitative Trading* (look-ahead and data pitfalls) | |
 | `selection-bias-check` | López de Prado, *Advances in Financial Machine Learning*, ch. 11 (dangers of backtesting), 12 (backtesting through cross-validation), 14 (backtest statistics). López de Prado, *Machine Learning for Asset Managers*. Aronson, *Evidence-Based Technical Analysis*, ch. 6 (data-mining bias) and ch. 8–9 (a case study testing thousands of rules). Pardo, *The Evaluation and Optimization of Trading Strategies* | Bailey & López de Prado (2012, 2014); Bailey, Borwein, López de Prado & Zhu (2017); Harvey, Liu & Zhu (2016); White (2000); Romano & Wolf (2005, 2016); Politis & Romano (1994) |
 | `edge-attribution` | Grinold & Kahn, *Active Portfolio Management*. Ilmanen, *Expected Returns*. Narang, *Inside the Black Box* | Liu, Tsyvinski & Wu (2022); Cameron & Miller (2015); Newey & West (1987) |

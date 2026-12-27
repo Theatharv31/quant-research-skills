@@ -38,7 +38,10 @@ jobs:
                    discovery-funnel:funnel:discovery-funnel-sharpe-difference \
                    selection-bias-check:selection:selection-bias-reality-check \
                    live-vs-backtest:reconcile:live-vs-backtest \
-                   signal-decay:decay:signal-decay; do
+                   signal-decay:decay:signal-decay \
+                   single-product-bars:bars:single-product-bars \
+                   multi-product-series:series:multi-product-series \
+                   bar-sampling-methods:sampling:bar-sampling-methods; do
             IFS=: read -r skill script example <<< "$s"
             python -I "skills/$skill/scripts/$script.py" < "examples/$example.json" > /dev/null
           done
@@ -53,3 +56,7 @@ jobs:
           python -I examples/generate.py lw | cmp - examples/discovery-funnel-sharpe-difference.json
           python -I examples/generate.py live | cmp - examples/live-vs-backtest.json
           python -I examples/generate.py decay | cmp - examples/signal-decay.json
+          python -I examples/generate.py trades | cmp - examples/single-product-bars-trades.csv
+          python -I examples/generate.py bars | cmp - examples/single-product-bars.json
+          python -I examples/generate.py series | cmp - examples/multi-product-series.json
+          python -I examples/generate.py sampling | cmp - examples/bar-sampling-methods.json

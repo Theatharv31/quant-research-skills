@@ -10,6 +10,10 @@
     python3 -I examples/generate.py lw    > examples/discovery-funnel-sharpe-difference.json
     python3 -I examples/generate.py live  > examples/live-vs-backtest.json
     python3 -I examples/generate.py decay > examples/signal-decay.json
+    python3 -I examples/generate.py trades > examples/single-product-bars-trades.csv
+    python3 -I examples/generate.py bars  > examples/single-product-bars.json
+    python3 -I examples/generate.py series > examples/multi-product-series.json
+    python3 -I examples/generate.py sampling > examples/bar-sampling-methods.json
 
 Standard library only, fixed seeds. The committed JSON files are the reference
 inputs; this script documents how they were made. The data is synthetic and
@@ -231,12 +235,165 @@ def decay_example() -> dict:
     return {"max_delay": 5, "min_assets": 10, "nw_lag": 5, "periods": periods}
 
 
+def _session_days(n_days: int):
+    """Weekday session dates from Monday 2025-01-06; one day per week (Wednesday of
+    week 3) is a holiday. Sessions run 13:30-20:00 UTC."""
+    import datetime as dt
+    d, out = dt.date(2025, 1, 6), []
+    while len(out) < n_days:
+        if d.weekday() < 5 and d != dt.date(2025, 1, 22):
+            out.append(d)
+        d += dt.timedelta(days=1)
+    return out
+
+
+def trades_csv() -> str:
+    """Trades of one product traded in sessions (Clark-style subordination).
+    Each trade moves the log price by an iid amount whose sign is the trade's
+    side (or not at all, 40% of trades), so returns per *trade* are iid normal-ish
+    while activity varies by day (lognormal) and within the day (U-shape). Time
+    bars therefore mix very different numbers of trades and should show fatter
+    tails than tick, volume or dollar bars. On three days a 40-minute burst of
+    one-sided buying (p = 0.85) is planted."""
+    import calendar
+    import math
+    rng = random.Random(20260201)
+    days = _session_days(25)
+    bursts = {3: 10_800, 11: 4_200, 19: 16_200}         # day index -> seconds after open
+    lines, logp = ["time,price,size"], math.log(100.0)
+    for di, d in enumerate(days):
+        open_s = calendar.timegm((d.year, d.month, d.day, 13, 30, 0))
+        n = max(60, int(300 * math.exp(rng.gauss(0.0, 0.5))))
+        times = sorted(rng.betavariate(0.6, 0.6) * 23_399 for _ in range(n))   # U-shaped intraday
+        last = -1
+        for x in times:
+            s = int(x)
+            if s <= last:
+                s = last + 1
+            if s >= 23_400:
+                break
+            last = s
+            b0 = bursts.get(di)
+            p_buy = 0.85 if b0 is not None and b0 <= s < b0 + 2_400 else 0.5
+            side = 1 if rng.random() < p_buy else -1
+            if rng.random() < 0.6:
+                logp += side * abs(rng.gauss(0.0, 0.0006))
+            size = max(1, int(math.exp(rng.gauss(3.0, 0.8))))
+            lines.append(f"{open_s + s},{math.exp(logp):.2f},{size}")
+    return "\n".join(lines)
+
+
+def bars_example() -> dict:
+    days = _session_days(25)
+    breaks = [f"{d.isoformat()}T20:00:00Z" for d in days]
+    return {
+        "trades_csv": {"path": "examples/single-product-bars-trades.csv", "time_unit": "s"},
+        "multiplier": 1, "breaks": breaks, "include_bars": False, "variance_subperiod": "week",
+        "bars": [
+            {"name": "time_30m", "type": "time", "seconds": 1800, "anchor": "2025-01-06T13:30:00Z"},
+            {"name": "tick_25", "type": "tick", "threshold": 25},
+            {"name": "volume_700", "type": "volume", "threshold": 700},
+            {"name": "dollar_70k", "type": "dollar", "threshold": 70_000},
+            {"name": "dollar_imbalance_ewma", "type": "dollar_imbalance", "initial_expected_ticks": 25,
+             "warmup_ticks": 300, "ewma_span": 20, "expected_ticks_bounds": [5, 200]},
+            {"name": "dollar_imbalance_fixed", "type": "dollar_imbalance", "initial_expected_ticks": 25,
+             "warmup_ticks": 300, "ewma_span": 20, "expected_ticks": "fixed"},
+            {"name": "tick_runs_ewma", "type": "tick_runs", "initial_expected_ticks": 25,
+             "warmup_ticks": 300, "ewma_span": 20, "expected_ticks_bounds": [5, 200]},
+            {"name": "tick_runs_fixed", "type": "tick_runs", "initial_expected_ticks": 25,
+             "warmup_ticks": 300, "ewma_span": 20, "expected_ticks": "fixed"},
+        ]}
+
+
+def series_example() -> dict:
+    """Three parts. (1) ETF trick: a long/short basket of three assets, one of
+    them priced in a foreign currency (point_value = FX rate) and one paying a
+    dividend, rebalanced every 21 bars. (2) A futures roll whose raw prices are
+    a known continuous price plus a known basis per contract, so every roll
+    creates a fake jump in the raw series. (3) PCA weights from returns with one
+    common factor (betas 1.2, 1.0, 0.8, 0.5)."""
+    import math
+    rng = random.Random(20260202)
+    n = 126
+    px = {"AAA": 50.0, "BBB": 30.0, "CCC": 80.0}
+    fx = 1.10
+    rows = []
+    for t in range(n):
+        m = rng.gauss(0.0003, 0.01)
+        fx *= math.exp(rng.gauss(0.0, 0.004))
+        assets = {}
+        for a, beta in (("AAA", 1.1), ("BBB", 0.9), ("CCC", 1.3)):
+            o = px[a] * math.exp(rng.gauss(0.0, 0.003))
+            px[a] = o * math.exp(beta * m + rng.gauss(0.0, 0.008))
+            assets[a] = {"open": round(o, 4), "close": round(px[a], 4),
+                         "volume": int(math.exp(rng.gauss(11.0, 0.3)))}
+        assets["BBB"]["point_value"] = round(fx, 5)
+        if t in (40, 103):
+            assets["AAA"]["dividend"] = 0.45
+        row = {"time": _day(t + 731), "assets": assets}
+        if t % 21 == 0 and t < n - 1:
+            row["weights"] = {"AAA": 0.5, "BBB": 0.3, "CCC": -0.2}
+        rows.append(row)
+    etf = {"initial_value": 1.0, "cost_per_dollar": {"AAA": 0.0005, "BBB": 0.0008, "CCC": 0.0005},
+           "bars": rows}
+
+    true_p, roll_rows = 4000.0, []
+    basis = {"XYZ-2503": 0.0, "XYZ-2506": 30.0, "XYZ-2509": 62.0}   # contango: later contracts dearer
+    for t in range(180):
+        contract = "XYZ-2503" if t < 60 else ("XYZ-2506" if t < 120 else "XYZ-2509")
+        o_true = true_p * math.exp(rng.gauss(0.0, 0.002))
+        true_p = o_true * math.exp(rng.gauss(0.0002, 0.009))
+        roll_rows.append({"time": _day(t + 731), "contract": contract,
+                          "open": round(o_true + basis[contract], 2),
+                          "close": round(true_p + basis[contract], 2),
+                          "true_close": round(true_p, 2)})
+    roll = {"bars": roll_rows, "match_end": True}
+
+    betas = {"AAA": 1.2, "BBB": 1.0, "CCC": 0.8, "DDD": 0.5}
+    rets = {a: [] for a in betas}
+    for _ in range(250):
+        f = rng.gauss(0.0, 0.01)
+        for a, b in betas.items():
+            rets[a].append(round(b * f + rng.gauss(0.0, 0.004), 6))
+    pca = {"returns": rets, "risk_target": 0.01}
+    return {"etf_trick": etf, "futures_roll": roll, "pca_weights": pca}
+
+
+def sampling_example() -> dict:
+    """1,500 hourly bar closes: a random walk (sd 0.2% per bar) with eight planted
+    moves of 2.5% spread over 5 bars, at known bars."""
+    import math
+    rng = random.Random(20260203)
+    planted = {150: 1, 320: -1, 505: 1, 690: -1, 840: 1, 1010: -1, 1200: 1, 1390: -1}
+    logp, bars = math.log(100.0), []
+    for t in range(1500):
+        drift = 0.0
+        for start, sign in planted.items():
+            if start <= t < start + 5:
+                drift = sign * 0.005
+        logp += drift + rng.gauss(0.0, 0.002)
+        h = t + 24 * 5
+        bars.append({"end": f"2025-01-{1 + h // 24:02d}T{h % 24:02d}:00:00Z" if h < 24 * 31
+                     else f"2025-02-{1 + (h - 744) // 24:02d}T{(h - 744) % 24:02d}:00:00Z" if h < 744 + 24 * 28
+                     else f"2025-03-{1 + (h - 1416) // 24:02d}T{(h - 1416) % 24:02d}:00:00Z",
+                     "close": round(math.exp(logp), 4)})
+    return {"bars": bars, "field": "close", "transform": "log",
+            "downsample": {"method": "linspace", "step": 10},
+            "cusum": {"threshold": 0.015},
+            "cusum_grid": [0.005, 0.01, 0.015, 0.02, 0.03],
+            "planted_moves_start_index": sorted(planted)}
+
+
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else ""
     makers = {"pbo": pbo_example, "costs": costs_example, "robustness": robustness_example,
               "beta": beta_example, "audit": audit_example, "rc": reality_check_example,
-              "lw": sharpe_difference_example, "live": live_example, "decay": decay_example}
+              "lw": sharpe_difference_example, "live": live_example, "decay": decay_example,
+              "bars": bars_example, "series": series_example, "sampling": sampling_example}
+    if which == "trades":
+        sys.stdout.write(trades_csv() + "\n")
+        sys.exit(0)
     if which not in makers:
-        sys.exit("usage: generate.py " + "|".join(makers))
+        sys.exit("usage: generate.py trades|" + "|".join(makers))
     json.dump(makers[which](), sys.stdout, separators=(",", ":"))
     sys.stdout.write("\n")

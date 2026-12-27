@@ -19,6 +19,18 @@ Each skill here writes down one of those checks as a procedure Claude follows, f
 
 ## The skills
 
+The skills follow a research workflow. **Data analysis** structures raw data into something you can model. **Validation** checks the result at each step from idea to live trading.
+
+### Data analysis: from raw data to a sample you can model
+
+| Skill | Decision it supports | Helper |
+|---|---|---|
+| [`single-product-bars`](skills/single-product-bars/SKILL.md) | Which clock should one product's trades be sampled on? (Time, tick, volume, dollar bars; tick, volume and dollar imbalance and runs bars; tick rule; session breaks; diagnostics comparing bar types) | `bars.py` |
+| [`multi-product-series`](skills/multi-product-series/SKILL.md) | How do a basket, spread, index or expiring futures become one tradable series? (ETF trick with costs, PCA weights, futures roll) | `series.py` |
+| [`bar-sampling-methods`](skills/bar-sampling-methods/SKILL.md) | Which bars should a model learn from? (Linspace and uniform downsampling; symmetric CUSUM filter with fixed or volatility-scaled threshold) | `sampling.py` |
+
+### Validation: from idea to live trading
+
 | Skill | Decision it supports | Helper |
 |---|---|---|
 | [`point-in-time-audit`](skills/point-in-time-audit/SKILL.md) | Was every input, label and fitted step knowable at decision time? Which samples must be purged or embargoed? | `pit_check.py` |
@@ -48,6 +60,9 @@ Each skill here writes down one of those checks as a procedure Claude follows, f
 10. [A backtest built from today's listings](use-cases/10-universe-and-data-audit.md): two trades predate their asset's listing, delisted assets are missing, and the candles have an outage, a frozen feed and a bad print.
 11. [Live is behind the backtest](use-cases/11-live-vs-backtest.md): slippage rises from 2.3 to 13.6 bp with signal strength, and missed fills carry 25% of backtest P&L.
 12. [How much signal is left one day later?](use-cases/12-signal-decay.md): 79% of the IC survives a one-day delay. The estimated half-life is 1.7 days against a true 1.94.
+13. [Which clock should these trades be sampled on?](use-cases/13-single-product-bars.md): dollar-bar returns are close to normal (Jarque-Bera 0.1) where 30-minute bars are not (22.6); the book's EWMA update of E[T] collapses, and imbalance bars with a fixed E[T] close 1.7× more often during one-sided buying.
+14. [A basket, a rolled future and a hedged portfolio](use-cases/14-multi-product-series.md): raw futures prices overstate the return by 1.6 points at the rolls, the book's rebalance-cost formula charges 9× the turnover cost, and the smallest-component hedge needs leverage above 4.
+15. [Learn from the bars where something happened](use-cases/15-bar-sampling-methods.md): a CUSUM filter finds all eight planted moves, with 25% of its events inside them against 5.3% for evenly spaced sampling.
 
 All example data is synthetic and lives in [`examples/`](examples/). The large inputs are produced by the seeded generator [`examples/generate.py`](examples/generate.py).
 
@@ -82,8 +97,8 @@ python3 -I skills/selection-bias-check/scripts/selection.py < examples/selection
 - **Market-agnostic.** Nothing assumes a venue, an asset class or 24/7 trading. Annualisation takes an explicit `periods_per_year` (for example 252 for weekday daily bars, 365 for markets open every day), bars can follow a session calendar, and asset names are whatever you pass. The examples are synthetic and use neutral names such as AAA and BBB.
 - **Refuse rather than guess.** Ambiguous timestamps, unstated boundary rules and missing data raise an error or produce `unknown`.
 - **Exact arithmetic where it matters.** Timestamps are handled as integer nanoseconds, never floats.
-- **No hidden randomness.** Every helper is deterministic. PBO enumerates all splits instead of sampling them. The one resampling test (Reality Check and Romano-Wolf) takes an explicit seed and reports its Monte Carlo error.
-- **Every number is tested.** 96 unit tests check the helpers against values worked out by hand from the published formulas. See [`tests/`](tests/).
+- **No hidden randomness.** Every helper is deterministic. PBO enumerates all splits instead of sampling them. The two places that draw random numbers (the Reality Check and Romano-Wolf bootstrap, and uniform downsampling) require an explicit seed, and the bootstrap reports its Monte Carlo error.
+- **Every number is tested.** 122 unit tests check the helpers against values worked out by hand from the published formulas. See [`tests/`](tests/).
 
 See [`docs/methodology.md`](docs/methodology.md) for the reasoning behind each check and the formulas used, and [`docs/reading-map.md`](docs/reading-map.md) for the books and papers behind each skill.
 

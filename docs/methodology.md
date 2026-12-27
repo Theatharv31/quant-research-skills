@@ -8,6 +8,9 @@ An assistant working on a backtest rarely gets the arithmetic wrong. The errors 
 
 | Framing error | Typical symptom | Skill |
 |---|---|---|
+| Wrong sampling clock | Returns from time bars mix quiet and busy periods; fat tails and unstable variance are blamed on the market | `single-product-bars` |
+| Wrong series | A basket ignores rebalancing, currency or costs; a futures series keeps the jumps at every roll | `multi-product-series` |
+| Wrong sample | Every bar is treated as an observation, though most carry no event a strategy would act on | `bar-sampling-methods` |
 | Wrong clock | A feature uses a bar, print or revision that wasn't published yet | `point-in-time-audit` |
 | Wrong denominator | The best of many variants is reported as if it were the only one | `selection-bias-check` |
 | Wrong benchmark | Market direction is read as skill; long vs short conclusions reflect the regime | `edge-attribution` |
@@ -25,7 +28,7 @@ Each of these produces a result that re-computes perfectly, so re-running the ca
 
 ## Conventions shared by all helpers
 
-- **Input and output.** JSON on stdin, JSON on stdout, exit code 2 with `{"error": ...}` on stderr for invalid input.
+- **Input and output.** JSON on stdin, JSON on stdout, exit code 2 with `{"error": ...}` on stderr for invalid input. The one exception is `bars.py`, which can also read trades from a CSV file line by line (`trades_csv`), so large tick files never have to fit in memory as JSON.
 - **Time.**
   - Accepted formats: ISO 8601 with an explicit offset (`Z` or `±HH:MM`), or `{"epoch": <int>, "unit": "s|ms|us|ns"}`.
   - Naive timestamps and non-integer epochs are rejected.
@@ -34,6 +37,49 @@ Each of these produces a result that re-computes perfectly, so re-running the ca
 - **Standard library only.** The helpers can run in locked-down environments and be audited line by line.
 
 ## Formulas
+
+### Bars (`bars.py`)
+
+Formulas follow López de Prado (2018), section 2.3.
+
+- **Trade sign.** b_t is the given aggressor side, or by the tick rule b_t = sign(Δp_t) when Δp_t ≠ 0 and b_t = b_{t−1} otherwise. It carries across bar boundaries, and trades before the first price change have b = 0.
+- **Standard bars** close when elapsed time, Σ1, Σv or Σ p·v·multiplier reaches the threshold. Trades are not split.
+- **Imbalance bars**, with x = 1, v or p·v·multiplier: θ_T = Σ b_t x_t, closing at the first T with |θ_T| ≥ E₀[T]·|E₀[b x]|. For volume and dollar bars E₀[b x] = 2v⁺ − E₀[v], as in the book.
+- **Runs bars:** θ_T = max(Σ_{b=1} x_t, Σ_{b=−1} x_t), closing at θ_T ≥ E₀[T]·max(P[b=1]·E₀[x|b=1], (1 − P[b=1])·E₀[x|b=−1]). Buys and sells are totals over the bar, not consecutive runs.
+- **Expectations.** E₀[T] starts at `initial_expected_ticks`. The others start from the warm-up trades. After each bar that met its rule, each is updated as E ← (1 − α)E + α·(bar value), with α = 2/(span + 1). The bar value is the tick count, the mean b·x, the buy share, or the mean x per buy and per sell trade. Bars cut by a session break do not update them. With `expected_ticks: fixed`, E₀[T] is not updated.
+- **Diagnostics** on close-to-close log returns r:
+  - lag-1 autocorrelation Σ(r_t − r̄)(r_{t−1} − r̄) / Σ(r_t − r̄)²;
+  - skewness S and excess kurtosis K from population moments;
+  - Jarque-Bera JB = n/6·(S² + K²/4), with p = exp(−JB/2) (χ² with 2 degrees of freedom);
+  - bars per ISO week over full weeks only;
+  - coefficient of variation of the sample variances across calendar months or ISO weeks.
+
+### Multi-product series (`series.py`)
+
+Formulas follow López de Prado (2018), section 2.4, in the notation of the book.
+
+- **ETF trick:**
+  - K_t = K_{t−1} + Σ_i h_{i,t−1} φ_{i,t} (δ_{i,t} + d_{i,t}), with δ_{i,t} = p_{i,t} − o_{i,t} after a rebalance bar and p_{i,t} − p_{i,t−1} otherwise.
+  - On rebalance bars h_{i,t} = ω_{i,t} K_t / (o_{i,t+1} φ_{i,t} Σ_j|ω_{j,t}|).
+  - Rebalance cost: Σ_i (|h_{i,t−1}| p_{i,t} + |h_{i,t}| o_{i,t+1}) φ_{i,t} τ_i. The turnover-only variant is Σ_i |h_{i,t} − h_{i,t−1}| o_{i,t+1} φ_{i,t} τ_i.
+  - Unit trade cost: Σ_i |h_{i,t−1}| p_{i,t} φ_{i,t} τ_i.
+  - Volume: min_i v_{i,t}/|h_{i,t−1}|.
+- **PCA weights:**
+  - Eigen-decompose V = WΛW′ by cyclic Jacobi rotations, sorted with λ descending.
+  - β_n = σ·√(R_n/λ_n) and ω = Wβ, so ω′Vω = σ² and component n carries R_n of it.
+  - The default R puts everything on the smallest component.
+- **Futures roll:**
+  - At each contract change, gap = open(new) − close(previous bar). G_t = Σ gaps up to t; with `match_end`, G_t − G_T.
+  - Rolled prices are raw − G.
+  - Return_t = (rolled close_t − rolled close_{t−1}) / raw close_{t−1}, and the price index is Π(1 + return).
+
+### Bar sampling (`sampling.py`)
+
+- **Downsampling** (López de Prado, 2018, section 2.5.1): indices 0, s, 2s, …, or n indices drawn without replacement by `random.Random(seed)` and sorted.
+- **Symmetric CUSUM filter** (section 2.5.2, the book's Snippet 2.4):
+  - With Δx_t = x_t − x_{t−1}: S⁺_t = max(0, S⁺_{t−1} + Δx_t) and S⁻_t = min(0, S⁻_{t−1} + Δx_t).
+  - An event fires if S⁻_t < −h (then S⁻ is reset), else if S⁺_t > h (then S⁺ is reset).
+- **Volatility-scaled threshold** (our extension): h_t = k·√m_{t−1}. Here m starts as the mean of Δx² over the first `vol_span` changes and then follows m_t = (1 − α)m_{t−1} + αΔx_t².
 
 ### Multiple testing (`selection.py`)
 
@@ -233,6 +279,14 @@ When a market's interval changes, `funding_schedule` splits time into segments [
 - O. Ledoit, M. Wolf (2008). Robust Performance Hypothesis Testing with the Sharpe Ratio. *Journal of Empirical Finance*, 15(5).
 - A. Perold (1988). The Implementation Shortfall: Paper versus Reality. *Journal of Portfolio Management*, 14(3).
 - R. Grinold (1989). The Fundamental Law of Active Management. *Journal of Portfolio Management*, 15(3).
+- M. López de Prado (2018). *Advances in Financial Machine Learning*. Wiley, ch. 2.
+- P. Clark (1973). A Subordinated Stochastic Process Model with Finite Variance for Speculative Prices. *Econometrica*, 41(1).
+- T. Ané, H. Geman (2000). Order Flow, Transaction Clock, and Normality of Asset Returns. *Journal of Finance*, 55(5).
+- D. Easley, M. López de Prado, M. O'Hara (2012). The Volume Clock: Insights into the High-Frequency Paradigm. *Journal of Portfolio Management*, 39(1).
+- C. Lee, M. Ready (1991). Inferring Trade Direction from Intraday Data. *Journal of Finance*, 46(2).
+- C. Jarque, A. Bera (1987). A Test for Normality of Observations and Regression Residuals. *International Statistical Review*, 55(2).
+- E. S. Page (1954). Continuous Inspection Schemes. *Biometrika*, 41(1–2).
+- K. Lam, H. Yam (1997). CUSUM Techniques for Technical Trading in Financial Markets. *Financial Engineering and the Japanese Markets*, 4.
 - A. Lo (2002). The Statistics of Sharpe Ratios. *Financial Analysts Journal*, 58(4).
 - W. Newey, K. West (1987). A Simple, Positive Semi-Definite, Heteroskedasticity and Autocorrelation Consistent Covariance Matrix. *Econometrica*, 55(3).
 - C. Hoffstein (2018). Quantifying Timing Luck. Newfound Research blog.
