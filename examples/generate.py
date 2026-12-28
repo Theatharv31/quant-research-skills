@@ -14,6 +14,7 @@
     python3 -I examples/generate.py bars  > examples/single-product-bars.json
     python3 -I examples/generate.py series > examples/multi-product-series.json
     python3 -I examples/generate.py sampling > examples/bar-sampling-methods.json
+    python3 -I examples/generate.py labeling > examples/labeling-methods.json
 
 Standard library only, fixed seeds. The committed JSON files are the reference
 inputs; this script documents how they were made. The data is synthetic and
@@ -384,12 +385,62 @@ def sampling_example() -> dict:
             "planted_moves_start_index": sorted(planted)}
 
 
+def labeling_example() -> dict:
+    """2,400 hourly closes: sd 0.25% per bar for the first 1,200 bars, then 1% (four
+    times calmer, then volatile). Every 20 bars from bar 200 an analyst ("analyst_a"
+    or "analyst_b", at random) calls a side at random. The call is right with
+    probability q = base + 0.3 * (conviction - 0.5), base 0.65 for analyst_a and
+    0.45 for analyst_b, conviction uniform on [0, 1]. Over the next 10 bars the price
+    drifts 0.5 sd per bar in the planted direction (the side if right, else the
+    opposite). meta_probability is a stand-in for a meta-model trained elsewhere:
+    q plus N(0, 0.05) noise, clipped to [0.02, 0.98]."""
+    import math
+    from datetime import datetime, timedelta, timezone
+    rng = random.Random(20260204)
+    n, t0 = 2400, datetime(2025, 1, 6, tzinfo=timezone.utc)
+    calls = {}
+    for e in range(200, n - 20, 20):
+        side = rng.choice([-1, 1])
+        group = rng.choice(["analyst_a", "analyst_b"])
+        conviction = rng.random()
+        q = (0.65 if group == "analyst_a" else 0.45) + 0.3 * (conviction - 0.5)
+        right = rng.random() < q
+        p = min(0.98, max(0.02, q + rng.gauss(0.0, 0.05)))
+        calls[e] = {"side": side, "group": group, "q": q,
+                    "planted_direction": side if right else -side, "meta_probability": round(p, 3)}
+    logp, series, drift_until, drift = math.log(100.0), [], -1, 0.0
+    for t in range(n):
+        sd = 0.0025 if t < 1200 else 0.01
+        step = drift * sd if t <= drift_until else 0.0
+        logp += step + rng.gauss(0.0, sd)
+        series.append({"time": (t0 + timedelta(hours=t)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                       "value": round(math.exp(logp), 4)})
+        if t in calls:
+            drift, drift_until = 0.5 * calls[t]["planted_direction"], t + 10
+    events = [{"time": series[e]["time"], "side": c["side"], "group": c["group"],
+               "meta_probability": c["meta_probability"],
+               "planted_direction": c["planted_direction"]} for e, c in sorted(calls.items())]
+    return {
+        "series": series, "events": events, "entry": "event_bar",
+        "volatility": {"return_lookback": {"bars": 10}, "span": 100, "min_returns": 100},
+        "fixed_horizon": [{"horizon_bars": 10, "threshold": 0.02},
+                          {"horizon_bars": 10, "threshold_target_multiple": 1.0}],
+        "triple_barrier": [{"mode": "learn_side", "profit_taking": 1.0, "stop_loss": 1.0,
+                            "vertical": {"bars": 10}},
+                           {"mode": "meta", "profit_taking": 1.0, "stop_loss": 1.0,
+                            "vertical": {"bars": 10},
+                            "meta_thresholds": [0.5, 0.55, 0.6, 0.65, 0.7]}],
+        "trend_scanning": {"horizons": [5, 20], "on": "log_price"},
+    }
+
+
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else ""
     makers = {"pbo": pbo_example, "costs": costs_example, "robustness": robustness_example,
               "beta": beta_example, "audit": audit_example, "rc": reality_check_example,
               "lw": sharpe_difference_example, "live": live_example, "decay": decay_example,
-              "bars": bars_example, "series": series_example, "sampling": sampling_example}
+              "bars": bars_example, "series": series_example, "sampling": sampling_example,
+              "labeling": labeling_example}
     if which == "trades":
         sys.stdout.write(trades_csv() + "\n")
         sys.exit(0)

@@ -11,6 +11,7 @@ An assistant working on a backtest rarely gets the arithmetic wrong. The errors 
 | Wrong sampling clock | Returns from time bars mix quiet and busy periods; fat tails and unstable variance are blamed on the market | `single-product-bars` |
 | Wrong series | A basket ignores rebalancing, currency or costs; a futures series keeps the jumps at every roll | `multi-product-series` |
 | Wrong sample | Every bar is treated as an observation, though most carry no event a strategy would act on | `bar-sampling-methods` |
+| Wrong target | Labels use a fixed horizon and a constant threshold, so calm periods are all 0 and stops the strategy would hit are ignored; a model is asked to pick the side when a rule or analyst already does | `labeling-methods` |
 | Wrong clock | A feature uses a bar, print or revision that wasn't published yet | `point-in-time-audit` |
 | Wrong denominator | The best of many variants is reported as if it were the only one | `selection-bias-check` |
 | Wrong benchmark | Market direction is read as skill; long vs short conclusions reflect the regime | `edge-attribution` |
@@ -80,6 +81,25 @@ Formulas follow López de Prado (2018), section 2.4, in the notation of the book
   - With Δx_t = x_t − x_{t−1}: S⁺_t = max(0, S⁺_{t−1} + Δx_t) and S⁻_t = min(0, S⁻_{t−1} + Δx_t).
   - An event fires if S⁻_t < −h (then S⁻ is reset), else if S⁺_t > h (then S⁺ is reset).
 - **Volatility-scaled threshold** (our extension): h_t = k·√m_{t−1}. Here m starts as the mean of Δx² over the first `vol_span` changes and then follows m_t = (1 − α)m_{t−1} + αΔx_t².
+
+### Labels (`labels.py`)
+
+Formulas follow López de Prado (2018), ch. 3, and were checked against pandas replicas of the book's snippets on random data (0 mismatches).
+
+- **Volatility target** (section 3.3, Snippet 3.1, generalised): r_i = p_i / p_ref − 1, with ref = i − k bars, or the last bar strictly before time_i − s. σ_i = the EWMA standard deviation of r up to i, α = 2/(span + 1), with pandas' adjust=True weights and bias correction, i.e. `ewm(span).std()`. Events get a target after `min_returns` returns.
+- **Fixed horizon** (section 3.2): r = p_{t0+h} / p_{t0} − 1; label 1 if r > τ, −1 if r < −τ, else 0; τ constant or k·σ_{t0}.
+- **Triple barrier** (section 3.4, Snippets 3.2–3.7):
+  - Path return (p_t / p_{t0} − 1)·side for t0 < t ≤ vertical.
+  - Stop-loss if it is < −sl·σ, profit-taking if it is > pt·σ (strict); the first touch ends the label.
+  - Vertical: t0 + h bars, or the first bar at or after time_{t0} + s.
+  - `learn_side`: side = 1, pt = sl, label = sign of the return at the touch (or 0 at the vertical barrier, optionally). `meta`: label = 1 if the side-adjusted return > 0, else 0.
+  - Events with σ ≤ `min_target` are dropped. Events whose vertical barrier lies after the data are dropped (a deviation: the book keeps those that touched a horizontal barrier).
+- **Trend scanning** (López de Prado, 2020, ch. 5, as reproduced in public code): for L in [L_min, L_max], t_L = b̂/se(b̂) of the OLS slope of y on 0..L−1 over the L bars from t0; label = sign(t_{L*}) with L* = argmax |t_L| (first on ties). Non-finite t is set to 0. The label ends at t0 + L_max − 1.
+- **Concurrency and uniqueness** (sections 4.3–4.4): c_t = the number of labels with t0 ≤ t ≤ t1; ū_i = the mean of 1/c_t over the label's bars.
+- **Meta-model** (sections 3.6–3.7): precision = TP/(TP + FP), recall = TP/(TP + FN), F1 = 2PR/(P + R) (van Rijsbergen, 1979) for "bet if p ≥ threshold"; taking every bet gives F1 = 2π/(1 + π) for base rate π. Brier score = mean (p − y)² (Brier, 1950), against π(1 − π) for a constant forecast.
+- **Bet size** (section 10.3, Snippet 10.1 with two classes): z = (p − ½)/√(p(1 − p)) and m = 2Φ(z) − 1 for p > ½, else 0.
+- **Hit-rate interval** (Wilson, 1927): with z = 1.96, centre (p̂ + z²/(2n))/(1 + z²/n) and half-width z/(1 + z²/n)·√(p̂(1 − p̂)/n + z²/(4n²)).
+- **Dropping rare labels** (section 3.9, Snippet 3.8): while at least three classes remain and the smallest share is ≤ the minimum, drop that class.
 
 ### Multiple testing (`selection.py`)
 
@@ -280,6 +300,13 @@ When a market's interval changes, `funding_schedule` splits time into segments [
 - A. Perold (1988). The Implementation Shortfall: Paper versus Reality. *Journal of Portfolio Management*, 14(3).
 - R. Grinold (1989). The Fundamental Law of Active Management. *Journal of Portfolio Management*, 15(3).
 - M. López de Prado (2018). *Advances in Financial Machine Learning*. Wiley, ch. 2.
+- M. López de Prado (2018). *Advances in Financial Machine Learning*. Wiley, ch. 3 (labeling), ch. 4 (sample weights), ch. 10 (bet sizing).
+- M. López de Prado (2020). *Machine Learning for Asset Managers*. Cambridge University Press, ch. 5 (financial labels).
+- J. F. Joubert (2022). Meta-Labeling: Theory and Framework. *Journal of Financial Data Science*, 4(3).
+- M. Meyer, I. Barziy, J. F. Joubert (2023). Meta-Labeling: Calibration and Position Sizing. *Journal of Financial Data Science*, 5(2).
+- C. J. van Rijsbergen (1979). *Information Retrieval*, 2nd ed. Butterworths.
+- G. W. Brier (1950). Verification of Forecasts Expressed in Terms of Probability. *Monthly Weather Review*, 78(1).
+- E. B. Wilson (1927). Probable Inference, the Law of Succession, and Statistical Inference. *Journal of the American Statistical Association*, 22(158).
 - P. Clark (1973). A Subordinated Stochastic Process Model with Finite Variance for Speculative Prices. *Econometrica*, 41(1).
 - T. Ané, H. Geman (2000). Order Flow, Transaction Clock, and Normality of Asset Returns. *Journal of Finance*, 55(5).
 - D. Easley, M. López de Prado, M. O'Hara (2012). The Volume Clock: Insights into the High-Frequency Paradigm. *Journal of Portfolio Management*, 39(1).

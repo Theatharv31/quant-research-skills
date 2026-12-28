@@ -41,7 +41,8 @@ jobs:
                    signal-decay:decay:signal-decay \
                    single-product-bars:bars:single-product-bars \
                    multi-product-series:series:multi-product-series \
-                   bar-sampling-methods:sampling:bar-sampling-methods; do
+                   bar-sampling-methods:sampling:bar-sampling-methods \
+                   labeling-methods:labels:labeling-methods; do
             IFS=: read -r skill script example <<< "$s"
             python -I "skills/$skill/scripts/$script.py" < "examples/$example.json" > /dev/null
           done
@@ -60,3 +61,4 @@ jobs:
           python -I examples/generate.py bars | cmp - examples/single-product-bars.json
           python -I examples/generate.py series | cmp - examples/multi-product-series.json
           python -I examples/generate.py sampling | cmp - examples/bar-sampling-methods.json
+          python -I examples/generate.py labeling | cmp - examples/labeling-methods.json

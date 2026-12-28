@@ -28,6 +28,7 @@ The skills follow a research workflow. **Data analysis** structures raw data int
 | [`single-product-bars`](skills/single-product-bars/SKILL.md) | Which clock should one product's trades be sampled on? (Time, tick, volume, dollar bars; tick, volume and dollar imbalance and runs bars; tick rule; session breaks; diagnostics comparing bar types) | `bars.py` |
 | [`multi-product-series`](skills/multi-product-series/SKILL.md) | How do a basket, spread, index or expiring futures become one tradable series? (ETF trick with costs, PCA weights, futures roll) | `series.py` |
 | [`bar-sampling-methods`](skills/bar-sampling-methods/SKILL.md) | Which bars should a model learn from? (Linspace and uniform downsampling; symmetric CUSUM filter with fixed or volatility-scaled threshold) | `sampling.py` |
+| [`labeling-methods`](skills/labeling-methods/SKILL.md) | What should the model learn at each event? (Fixed horizon with constant or volatility-scaled threshold; triple barrier; learning side and size; meta-labeling and the quantamental way; trend scanning; dropping rare labels; precision, recall, F1, calibration and bet size of a meta-model) | `labels.py` |
 
 ### Validation: from idea to live trading
 
@@ -63,6 +64,7 @@ The skills follow a research workflow. **Data analysis** structures raw data int
 13. [Which clock should these trades be sampled on?](use-cases/13-single-product-bars.md): dollar-bar returns are close to normal (Jarque-Bera 0.1) where 30-minute bars are not (22.6); the book's EWMA update of E[T] collapses, and imbalance bars with a fixed E[T] close 1.7× more often during one-sided buying.
 14. [A basket, a rolled future and a hedged portfolio](use-cases/14-multi-product-series.md): raw futures prices overstate the return by 1.6 points at the rolls, the book's rebalance-cost formula charges 9× the turnover cost, and the smallest-component hedge needs leverage above 4.
 15. [Learn from the bars where something happened](use-cases/15-bar-sampling-methods.md): a CUSUM filter finds all eight planted moves, with 25% of its events inside them against 5.3% for evenly spaced sampling.
+16. [What should the model learn at each call?](use-cases/16-labeling-methods.md): a constant 2% threshold labels 90% of calm-regime calls as 0, triple-barrier labels match the planted direction 98% and 93% of the time, one analyst's hit rate (0.62) sits clearly above the other's (0.32), and a meta-model raises precision but not F1.
 
 All example data is synthetic and lives in [`examples/`](examples/). The large inputs are produced by the seeded generator [`examples/generate.py`](examples/generate.py).
 
@@ -98,7 +100,7 @@ python3 -I skills/selection-bias-check/scripts/selection.py < examples/selection
 - **Refuse rather than guess.** Ambiguous timestamps, unstated boundary rules and missing data raise an error or produce `unknown`.
 - **Exact arithmetic where it matters.** Timestamps are handled as integer nanoseconds, never floats.
 - **No hidden randomness.** Every helper is deterministic. PBO enumerates all splits instead of sampling them. The two places that draw random numbers (the Reality Check and Romano-Wolf bootstrap, and uniform downsampling) require an explicit seed, and the bootstrap reports its Monte Carlo error.
-- **Every number is tested.** 122 unit tests check the helpers against values worked out by hand from the published formulas. See [`tests/`](tests/).
+- **Every number is tested.** 151 unit tests check the helpers against values worked out by hand from the published formulas. See [`tests/`](tests/).
 
 See [`docs/methodology.md`](docs/methodology.md) for the reasoning behind each check and the formulas used, and [`docs/reading-map.md`](docs/reading-map.md) for the books and papers behind each skill.
 
