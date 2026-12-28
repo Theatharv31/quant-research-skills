@@ -27,7 +27,8 @@ Standard library only. Timestamps: ISO 8601 with an offset, or
                      "profit_taking": 1.0, "stop_loss": 1.0,     # multiples of target, 0 = off
                      "vertical": {"bars": 20} | {"seconds": 86400} | null,
                      "min_target": 0.0, "vertical_label": "sign" | "zero",
-                     "meta_thresholds": [0.5, 0.6], "calibration_bins": 5},
+                     "meta_thresholds": [0.5, 0.6], "calibration_bins": 5,
+                     "meta_min_return": 0.0},     # meta only: a win must beat this (e.g. costs)
   "trend_scanning": {"horizons": [5, 30], "on": "price" | "log_price", "min_abs_t": 0.0},
   # each method may add  "drop_rare_labels": {"min_share": 0.05}
   # each method may also be a list of settings, to compare them on the same events
@@ -47,7 +48,7 @@ with s = 1 day). The target is the EWMA standard deviation of these returns up t
 and including bar i, alpha = 2 / (span + 1), with pandas' default weights
 (adjust=True) and bias correction, i.e. Series.ewm(span).std(). The book uses it
 from the second return on; here a bar has no target until min_returns returns
-(default: span) are available.
+(default: span) are available; min_returns = 2 reproduces getDailyVol exactly.
 
 Fixed horizon (AFML 3.2): r = p_{t0+h} / p_{t0} - 1; label 1 if r > tau,
 -1 if r < -tau, else 0.
@@ -60,7 +61,9 @@ t0, or the first bar at or after time_t0 + s (Snippet 3.4). In mode "learn_side"
 the side is +1, the barriers must be symmetric (book section 3.5), and the label is
 the sign of the return at the touch (or 0 for a vertical touch with vertical_label
 "zero", the alternative the book mentions). In mode "meta" (Snippets 3.6-3.7),
-barriers may be asymmetric and the label is 1 if the side-adjusted return is > 0,
+barriers may be asymmetric and the label is 1 if the side-adjusted return is >
+meta_min_return (default 0, as the book; set it to the round-trip cost to count
+only bets that paid their costs - an extension),
 else 0. Events with target <= min_target are dropped (the book's minRet).
 Deviation: the book keeps events whose vertical barrier lies after the data when
 a horizontal barrier was touched; that keeps only the resolved ones near the end,
@@ -84,6 +87,11 @@ Concurrency (AFML 4.3-4.4): label i counts on every bar from t0 to t1 inclusive
 
 Drop rare labels (AFML 3.9, Snippet 3.8): while at least 3 classes remain and the
 smallest class share is <= min_share, drop that class (ties: the lowest label).
+
+Entry: the book starts a label at the bar after the event (section 3.2: "the bar
+immediately after X_i takes place"), i.e. "next_bar"; "event_bar" assumes a fill at
+the event bar's own price. Horizons and vertical barriers count from the entry bar.
+Each method also returns "warnings": checks to act on before using the labels.
 """
 
 from __future__ import annotations
@@ -395,6 +403,13 @@ def _public(rows, times, keep):
 
 # ---------------------------------------------------------------- methods
 
+def _require_targets(events, field):
+    if not any("target" in e for e in events):
+        raise ValueError(f"{field} needs barrier units: give 'volatility' or a 'target' on every event "
+                         "(if 'volatility' is given, no event got past its warm-up: lower "
+                         "volatility.min_returns or start the events later)")
+
+
 def _entry_index(e, entry, n):
     i = e["index"] + (1 if entry == "next_bar" else 0)
     return i if i < n else None
@@ -413,6 +428,8 @@ def fixed_horizon(spec, events, entry, times, values):
     else:
         tau, k = None, _nonneg(spec["threshold_target_multiple"], "fixed_horizon.threshold_target_multiple")
         settings = {"horizon_bars": h, "threshold_target_multiple": k}
+    if k is not None:
+        _require_targets(events, "fixed_horizon.threshold_target_multiple")
     rows, no_target, beyond = [], 0, 0
     for e in events:
         if k is not None and "target" not in e:
@@ -446,7 +463,8 @@ _BOOK_CONFIG = {
 
 def triple_barrier(spec, events, entry, events_have_sides, times, values):
     _check_keys(spec, ("mode", "profit_taking", "stop_loss", "vertical", "min_target", "vertical_label",
-                       "meta_thresholds", "calibration_bins", "drop_rare_labels"), "triple_barrier")
+                       "meta_thresholds", "calibration_bins", "meta_min_return", "drop_rare_labels"),
+                "triple_barrier")
     mode = spec.get("mode")
     if mode not in ("learn_side", "meta"):
         raise ValueError("triple_barrier.mode must be 'learn_side' (labels -1/0/1, sides ignored) or "
@@ -485,6 +503,10 @@ def triple_barrier(spec, events, entry, events_have_sides, times, values):
     if has_side and "vertical_label" in spec:
         raise ValueError("vertical_label applies to side-learning labels; meta-labels are 1 if the bet made money")
     min_t = _nonneg(spec.get("min_target", 0.0), "triple_barrier.min_target")
+    if not has_side and "meta_min_return" in spec:
+        raise ValueError("meta_min_return applies to mode 'meta' only")
+    min_win = _nonneg(spec.get("meta_min_return", 0.0), "triple_barrier.meta_min_return")
+    _require_targets(events, "triple_barrier")
     n = len(values)
     rows = []
     counts = {"dropped_no_target": 0, "dropped_below_min_target": 0,
@@ -531,7 +553,7 @@ def triple_barrier(spec, events, entry, events_have_sides, times, values):
             hit, b = "vertical", v
         ret = values[b] / values[a] - 1.0
         if has_side:
-            lab = 1 if ret * side > 0 else 0
+            lab = 1 if ret * side > min_win else 0
         elif hit == "vertical" and vlabel == "zero":
             lab = 0
         else:
@@ -547,6 +569,7 @@ def triple_barrier(spec, events, entry, events_have_sides, times, values):
         counts.pop("primary_no_bet")
     settings = {"profit_taking": pt, "stop_loss": sl, "vertical": vert, "min_target": min_t,
                 "mode": mode,
+                **({"meta_min_return": min_win} if has_side else {}),
                 "configuration": list(config),
                 "book_assessment": _BOOK_CONFIG[config]}
     if not has_side:
@@ -713,11 +736,44 @@ def meta_evaluation(spec, rows):
 
 # ---------------------------------------------------------------- main
 
+_TOP_KEYS = ("series", "bars", "field", "events", "entry", "volatility", "fixed_horizon",
+             "triple_barrier", "trend_scanning", "include_labels")
+
+
+def warnings(r, n_events):
+    """Checks an agent should act on before using the labels (not errors)."""
+    w = []
+    dropped = sum(v for k, v in r.items() if k.startswith("dropped_") and isinstance(v, int))
+    if n_events and dropped / n_events > 0.5:
+        w.append(f"{dropped} of {n_events} events were dropped: the labelled sample is no longer "
+                 "the event sample (see the dropped_* counts)")
+    n = r.get("labelled", 0)
+    if not n:
+        w.append("no event was labelled")
+        return w
+    if n < 30:
+        w.append(f"only {n} labels: too few to fit or evaluate a classifier")
+    for b, c in r.get("by_barrier", {}).items():
+        if c / n >= 0.8:
+            w.append(f"{c} of {n} labels ended at the {b} barrier: the barriers may not match the "
+                     "horizon (mostly vertical: too wide; mostly horizontal: too narrow)")
+    for lab, s in r.get("by_label", {}).items():
+        if s["share"] <= 0.05:
+            w.append(f"label {lab} has share {s['share']:.3f}: consider drop_rare_labels, or class "
+                     "weights if this is the class you care about")
+    conc = r.get("concurrency")
+    if conc and conc["mean_uniqueness"] < 0.5:
+        w.append(f"mean uniqueness {conc['mean_uniqueness']:.2f}: labels overlap heavily; weight "
+                 "samples by uniqueness and purge in cross-validation")
+    return w
+
+
 def main() -> int:
     try:
         payload = json.load(sys.stdin)
         if not isinstance(payload, dict):
             raise ValueError("input must be a JSON object")
+        _check_keys(payload, _TOP_KEYS, "input")
         times, values = load_prices(payload)
         events, has_side, has_target = load_events(payload, times)
         entry = payload.get("entry")
@@ -748,6 +804,7 @@ def main() -> int:
             results = []
             for s in (spec if many else [spec]):
                 r = runners[k](s)
+                r["warnings"] = warnings(r, len(events))
                 rows = r.pop("_rows")
                 if include:
                     r["labels"] = rows

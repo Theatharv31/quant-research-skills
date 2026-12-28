@@ -86,13 +86,13 @@ Formulas follow López de Prado (2018), section 2.4, in the notation of the book
 
 Formulas follow López de Prado (2018), ch. 3, and were checked against pandas replicas of the book's snippets on random data (0 mismatches).
 
-- **Volatility target** (section 3.3, Snippet 3.1, generalised): r_i = p_i / p_ref − 1, with ref = i − k bars, or the last bar strictly before time_i − s. σ_i = the EWMA standard deviation of r up to i, α = 2/(span + 1), with pandas' adjust=True weights and bias correction, i.e. `ewm(span).std()`. Events get a target after `min_returns` returns.
+- **Volatility target** (section 3.3, Snippet 3.1, generalised): r_i = p_i / p_ref − 1, with ref = i − k bars, or the last bar strictly before time_i − s. σ_i = the EWMA standard deviation of r up to i, α = 2/(span + 1), with pandas' adjust=True weights and bias correction, i.e. `ewm(span).std()`. Events get a target after `min_returns` returns (default `span`; `min_returns` = 2 with s = 1 day reproduces `getDailyVol`).
 - **Fixed horizon** (section 3.2): r = p_{t0+h} / p_{t0} − 1; label 1 if r > τ, −1 if r < −τ, else 0; τ constant or k·σ_{t0}.
 - **Triple barrier** (section 3.4, Snippets 3.2–3.7):
   - Path return (p_t / p_{t0} − 1)·side for t0 < t ≤ vertical.
   - Stop-loss if it is < −sl·σ, profit-taking if it is > pt·σ (strict); the first touch ends the label.
   - Vertical: t0 + h bars, or the first bar at or after time_{t0} + s.
-  - `learn_side`: side = 1, pt = sl, label = sign of the return at the touch (or 0 at the vertical barrier, optionally). `meta`: label = 1 if the side-adjusted return > 0, else 0.
+  - `learn_side`: side = 1, pt = sl, label = sign of the return at the touch (or 0 at the vertical barrier, optionally). `meta`: label = 1 if the side-adjusted return > `meta_min_return` (0 in the book; a cost threshold is our extension), else 0.
   - Events with σ ≤ `min_target` are dropped. Events whose vertical barrier lies after the data are dropped (a deviation: the book keeps those that touched a horizontal barrier).
 - **Trend scanning** (López de Prado, 2020, ch. 5, as reproduced in public code): for L in [L_min, L_max], t_L = b̂/se(b̂) of the OLS slope of y on 0..L−1 over the L bars from t0; label = sign(t_{L*}) with L* = argmax |t_L| (first on ties). Non-finite t is set to 0. The label ends at t0 + L_max − 1.
 - **Concurrency and uniqueness** (sections 4.3–4.4): c_t = the number of labels with t0 ≤ t ≤ t1; ū_i = the mean of 1/c_t over the label's bars.

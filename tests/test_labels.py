@@ -330,5 +330,49 @@ class Inputs(unittest.TestCase):
         self.assertEqual(out["fixed_horizon"]["by_label"]["1"]["count"], 1)
 
 
+
+
+class Guards(unittest.TestCase):
+    def test_methods_needing_barrier_units_refuse_without_targets(self):
+        base = {"series": series(PRICES), "events": events([0, 3]), "entry": "event_bar"}
+        run_err(self, dict(base, triple_barrier={"mode": "learn_side", "profit_taking": 1, "stop_loss": 1,
+                                                 "vertical": {"bars": 3}}), "needs barrier units")
+        run_err(self, dict(base, fixed_horizon={"horizon_bars": 2, "threshold_target_multiple": 1}),
+                "needs barrier units")
+        # warm-up longer than the data: also refused, with the fix in the message
+        run_err(self, dict(base, volatility={"return_lookback": {"bars": 1}, "span": 50},
+                           fixed_horizon={"horizon_bars": 2, "threshold_target_multiple": 1}),
+                "min_returns")
+
+    def test_unknown_top_level_key_refused(self):
+        run_err(self, {"series": series(PRICES), "events": events([0]), "entry": "event_bar",
+                       "volatilty": {}, "fixed_horizon": {"horizon_bars": 1, "threshold": 0}}, "unknown keys")
+
+    def test_meta_min_return_counts_costs(self):
+        p = MetaLabels.payload(self, meta_min_return=0.035)
+        out = run_ok(self, p)["triple_barrier"]
+        # side-adjusted returns: -2%, +2.94%, +4%: only the last beats 3.5%
+        self.assertEqual([r["label"] for r in out["labels"]], [0, 0, 1])
+        p = MetaLabels.payload(self)
+        p["triple_barrier"]["mode"] = "learn_side"
+        p["triple_barrier"]["stop_loss"] = 1
+        p["triple_barrier"]["meta_min_return"] = 0.01
+        run_err(self, p, "mode 'meta' only")
+
+    def test_warnings(self):
+        out = run_ok(self, {"series": series(PRICES), "events": events([0, 3, 6, 8], target=[0.02] * 4),
+                            "entry": "event_bar",
+                            "triple_barrier": {"mode": "learn_side", "profit_taking": 1, "stop_loss": 1,
+                                               "vertical": {"bars": 3}}})["triple_barrier"]
+        text = " ".join(out["warnings"])
+        self.assertIn("only 3 labels", text)
+        self.assertNotIn("events were dropped", text)
+        out = run_ok(self, {"series": series(PRICES), "events": events([5, 6, 7, 8], target=[0.02] * 4),
+                            "entry": "event_bar",
+                            "triple_barrier": {"mode": "learn_side", "profit_taking": 1, "stop_loss": 1,
+                                               "vertical": {"bars": 4}}})["triple_barrier"]
+        self.assertIn("3 of 4 events were dropped", " ".join(out["warnings"]))
+
+
 if __name__ == "__main__":
     unittest.main()
