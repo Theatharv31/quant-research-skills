@@ -70,7 +70,18 @@ All example data is synthetic and lives in [`examples/`](examples/). The large i
 
 ## Install
 
-Requires [Claude Code](https://code.claude.com/docs/en/overview) and Python 3.10+ (standard library only). See the [Skills documentation](https://code.claude.com/docs/en/skills).
+Requires [Claude Code](https://code.claude.com/docs/en/overview) and Python 3.10+ (standard library only).
+
+**As a plugin** (all 16 skills, updated with the repo). In Claude Code:
+
+```text
+/plugin marketplace add Theatharv31/quant-research-skills
+/plugin install quant-research@quant-research-skills
+```
+
+On Claude Code 2.1.275 or later this is one step: `/plugin install quant-research --marketplace Theatharv31/quant-research-skills`. Skills from the plugin are named `quant-research:<skill>`, e.g. `/quant-research:edge-attribution`.
+
+**Or copy the skills** (see the [Skills documentation](https://code.claude.com/docs/en/skills)):
 
 ```bash
 git clone https://github.com/Theatharv31/quant-research-skills.git
@@ -84,7 +95,7 @@ mkdir -p .claude/skills
 cp -r quant-research-skills/skills/* .claude/skills/
 ```
 
-Claude sees each skill's description and loads the full procedure only when a request matches it. To run one directly, start your message with its name, e.g. `/edge-attribution`, followed by your request.
+Claude sees each skill's description and loads the full procedure only when a request matches it. To run one directly, start your message with its name (`/edge-attribution`, or `/quant-research:edge-attribution` with the plugin), followed by your request.
 
 The helpers also work standalone:
 

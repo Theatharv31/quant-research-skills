@@ -1,0 +1,36 @@
+{
+  "name": "quant-research-skills",
+  "owner": {
+    "name": "Theatharv31"
+  },
+  "metadata": {
+    "description": "Agent Skills for quant research: market data into bars, labelling, and backtest validation",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "quant-research",
+      "description": "16 skills for quant research: build bars and series from raw market data, label events (triple barrier, meta-labeling), and check backtests for look-ahead, selection bias, costs and other errors",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/bar-sampling-methods",
+        "./skills/claim-to-test",
+        "./skills/cost-and-turnover",
+        "./skills/discovery-funnel",
+        "./skills/edge-attribution",
+        "./skills/labeling-methods",
+        "./skills/live-vs-backtest",
+        "./skills/multi-product-series",
+        "./skills/perp-pnl-ledger",
+        "./skills/point-in-time-audit",
+        "./skills/return-robustness",
+        "./skills/selection-bias-check",
+        "./skills/signal-decay",
+        "./skills/single-product-bars",
+        "./skills/trade-ledger-profile",
+        "./skills/universe-and-data-audit"
+      ]
+    }
+  ]
+}

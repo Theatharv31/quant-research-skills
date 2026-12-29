@@ -62,3 +62,13 @@ jobs:
           python -I examples/generate.py series | cmp - examples/multi-product-series.json
           python -I examples/generate.py sampling | cmp - examples/bar-sampling-methods.json
           python -I examples/generate.py labeling | cmp - examples/labeling-methods.json
+      - name: Plugin manifest lists every skill
+        run: |
+          python -I - <<'PY'
+          import json, pathlib
+          m = json.load(open(".claude-plugin/marketplace.json"))
+          listed = sorted(p.removeprefix("./skills/") for p in m["plugins"][0]["skills"])
+          on_disk = sorted(d.name for d in pathlib.Path("skills").iterdir() if (d / "SKILL.md").is_file())
+          assert listed == on_disk, (listed, on_disk)
+          print(len(listed), "skills listed")
+          PY
