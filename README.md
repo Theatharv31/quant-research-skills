@@ -100,7 +100,7 @@ python3 -I skills/selection-bias-check/scripts/selection.py < examples/selection
 - **Refuse rather than guess.** Ambiguous timestamps, unstated boundary rules and missing data raise an error or produce `unknown`.
 - **Exact arithmetic where it matters.** Timestamps are handled as integer nanoseconds, never floats.
 - **No hidden randomness.** Every helper is deterministic. PBO enumerates all splits instead of sampling them. The two places that draw random numbers (the Reality Check and Romano-Wolf bootstrap, and uniform downsampling) require an explicit seed, and the bootstrap reports its Monte Carlo error.
-- **Every number is tested.** 151 unit tests check the helpers against values worked out by hand from the published formulas. See [`tests/`](tests/).
+- **Every number is tested.** 155 unit tests check the helpers against values worked out by hand from the published formulas. See [`tests/`](tests/).
 
 See [`docs/methodology.md`](docs/methodology.md) for the reasoning behind each check and the formulas used, and [`docs/reading-map.md`](docs/reading-map.md) for the books and papers behind each skill.
 
