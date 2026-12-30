@@ -12,6 +12,7 @@ An assistant working on a backtest rarely gets the arithmetic wrong. The errors 
 | Wrong series | A basket ignores rebalancing, currency or costs; a futures series keeps the jumps at every roll | `multi-product-series` |
 | Wrong sample | Every bar is treated as an observation, though most carry no event a strategy would act on | `bar-sampling-methods` |
 | Wrong target | Labels use a fixed horizon and a constant threshold, so calm periods are all 0 and stops the strategy would hit are ignored; a model is asked to pick the side when a rule or analyst already does | `labeling-methods` |
+| Wrong feature scale | A level feature drifts out of the range the model was trained on, or is replaced by returns that discard its memory; d is chosen on the whole sample, or read off one test as if it proved stationarity | `stationary-features` |
 | Wrong clock | A feature uses a bar, print or revision that wasn't published yet | `point-in-time-audit` |
 | Wrong denominator | The best of many variants is reported as if it were the only one | `selection-bias-check` |
 | Wrong benchmark | Market direction is read as skill; long vs short conclusions reflect the regime | `edge-attribution` |
@@ -100,6 +101,18 @@ Formulas follow López de Prado (2018), ch. 3, and were checked against pandas r
 - **Bet size** (section 10.3, Snippet 10.1 with two classes): z = (p − ½)/√(p(1 − p)) and m = 2Φ(z) − 1 for p > ½, else 0.
 - **Hit-rate interval** (Wilson, 1927): with z = 1.96, centre (p̂ + z²/(2n))/(1 + z²/n) and half-width z/(1 + z²/n)·√(p̂(1 − p̂)/n + z²/(4n²)).
 - **Dropping rare labels** (section 3.9, Snippet 3.8): while at least three classes remain and the smallest share is ≤ the minimum, drop that class.
+
+### Fractional differentiation (`fracdiff.py`)
+
+Formulas follow López de Prado (2018), ch. 5. The series match pandas replicas of Snippets 5.1–5.4, and the tests match statsmodels 0.15 `adfuller` and `kpss`, on random data (279 comparisons, 0 mismatches).
+
+- **Weights** (section 5.4.2, Snippet 5.1): w₀ = 1, w_k = −w_{k−1}(d − k + 1)/k.
+- **FFD** (section 5.5.2, Snippet 5.3): keep w₀…w_l with |w_k| ≥ τ; x̃_t = Σ_{k≤l} w_k x_{t−k} for t ≥ l. The book does not print `getWeights_FFD`; the text of 5.5.2 defines l.
+- **Expanding window** (section 5.5.1, Snippet 5.2): x̃_t = Σ_{k≤t} w_k x_{t−k}; the first `skip` values are dropped, where skip counts the positions at which the cumulative |w| (from the longest lag, normalised by the total over the series) exceeds τ, as the snippet computes it.
+- **Minimum d** (sections 5.6–5.7, Snippet 5.4): the smallest d on the grid with an ADF p-value below α on the values up to `until`; optionally also a KPSS p-value of at least α (our addition). corr = Pearson correlation of x̃ with x on the tested timestamps. `until` is inclusive. ADF results need not be monotone in d, so `d_star_stable` (the smallest grid d from which every larger grid d passes) is also reported. Indices are 0-based, so x̃_t exists for t ≥ l.
+- **Weight sum:** for 0 < d < 1 and a finite window, Σw ≠ 0 and x̃_t = (Σw)·x_{t−l} + Σ_k w_k (x_{t−k} − x_{t−l}), so a unit root in x survives in x̃, scaled by Σw (arithmetic; not from the book).
+- **ADF** (Dickey & Fuller, 1979; Said & Dickey, 1984): OLS of Δx_t on x_{t−1}, p lagged differences and the deterministic terms ("c", "ct" or "n"); statistic = t-value of x_{t−1}. Fixed p, or p chosen by AIC/BIC on a common sample up to ⌈12(n/100)^¼⌉ (statsmodels' default, attributed to Schwert, 1989), then refitted. p-value: MacKinnon (1994) response surface; critical values: MacKinnon (2010).
+- **KPSS** (Kwiatkowski, Phillips, Schmidt & Shin, 1992): residuals e from the mean (or a linear trend); η = Σ S_t² / n² with S_t = Σ_{s≤t} e_s; long-run variance with Bartlett weights 1 − i/(L + 1); statistic η/σ̂². Lags L: statsmodels' "auto" rule (Hobijn, Franses & Ooms, 2004) or ⌈12(n/100)^¼⌉; p-value interpolated in the KPSS table, so bounded to [0.01, 0.10].
 
 ### Multiple testing (`selection.py`)
 
@@ -302,6 +315,15 @@ When a market's interval changes, `funding_schedule` splits time into segments [
 - M. López de Prado (2018). *Advances in Financial Machine Learning*. Wiley, ch. 2.
 - M. López de Prado (2018). *Advances in Financial Machine Learning*. Wiley, ch. 3 (labeling), ch. 4 (sample weights), ch. 10 (bet sizing).
 - M. López de Prado (2020). *Machine Learning for Asset Managers*. Cambridge University Press, ch. 5 (financial labels).
+- M. López de Prado (2018). *Advances in Financial Machine Learning*. Wiley, ch. 5 (fractionally differentiated features).
+- J. R. M. Hosking (1981). Fractional Differencing. *Biometrika*, 68(1).
+- D. A. Dickey, W. A. Fuller (1979). Distribution of the Estimators for Autoregressive Time Series with a Unit Root. *Journal of the American Statistical Association*, 74(366).
+- S. E. Said, D. A. Dickey (1984). Testing for Unit Roots in Autoregressive-Moving Average Models of Unknown Order. *Biometrika*, 71(3).
+- G. W. Schwert (1989). Tests for Unit Roots: A Monte Carlo Investigation. *Journal of Business & Economic Statistics*, 7(2).
+- J. G. MacKinnon (1994). Approximate Asymptotic Distribution Functions for Unit-Root and Cointegration Tests. *Journal of Business & Economic Statistics*, 12(2).
+- J. G. MacKinnon (2010). Critical Values for Cointegration Tests. Queen's Economics Department Working Paper 1227.
+- D. Kwiatkowski, P. C. B. Phillips, P. Schmidt, Y. Shin (1992). Testing the Null Hypothesis of Stationarity against the Alternative of a Unit Root. *Journal of Econometrics*, 54(1–3).
+- B. Hobijn, P. H. Franses, M. Ooms (2004). Generalizations of the KPSS-test for Stationarity. *Statistica Neerlandica*, 58(4).
 - J. F. Joubert (2022). Meta-Labeling: Theory and Framework. *Journal of Financial Data Science*, 4(3).
 - M. Meyer, I. Barziy, J. F. Joubert (2023). Meta-Labeling: Calibration and Position Sizing. *Journal of Financial Data Science*, 5(2).
 - C. J. van Rijsbergen (1979). *Information Retrieval*, 2nd ed. Butterworths.

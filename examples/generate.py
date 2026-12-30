@@ -15,6 +15,7 @@
     python3 -I examples/generate.py series > examples/multi-product-series.json
     python3 -I examples/generate.py sampling > examples/bar-sampling-methods.json
     python3 -I examples/generate.py labeling > examples/labeling-methods.json
+    python3 -I examples/generate.py fracdiff > examples/stationary-features.json
 
 Standard library only, fixed seeds. The committed JSON files are the reference
 inputs; this script documents how they were made. The data is synthetic and
@@ -434,13 +435,34 @@ def labeling_example() -> dict:
     }
 
 
+def fracdiff_example() -> dict:
+    """1,500 session closes. Log price = random walk (sd 1% per session) + a hidden
+    mean-reverting deviation (AR(1), coefficient 0.95, shock sd 0.5%). The random walk
+    gives the series a unit root, so strictly it needs d = 1; the deviation is the
+    memory a model would want to keep. d is chosen on the first 1,000 sessions.
+    hidden_deviation is the true deviation, for checking only: the helper ignores it."""
+    import math
+    rng = random.Random(20260205)
+    days = _session_days(1500)
+    walk, dev, series = math.log(100.0), 0.0, []
+    for day in days:
+        walk += rng.gauss(0.0, 0.01)
+        dev = 0.95 * dev + rng.gauss(0.0, 0.005)
+        series.append({"time": f"{day.isoformat()}T20:00:00Z",
+                       "value": round(math.exp(walk + dev), 4),
+                       "hidden_deviation": round(dev, 6)})
+    return {"series": series, "transform": "log", "method": "ffd", "threshold": 0.01,
+            "search": {"until": f"{days[999].isoformat()}T20:00:00Z", "refine_step": 0.02},
+            "include_series": False}
+
+
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else ""
     makers = {"pbo": pbo_example, "costs": costs_example, "robustness": robustness_example,
               "beta": beta_example, "audit": audit_example, "rc": reality_check_example,
               "lw": sharpe_difference_example, "live": live_example, "decay": decay_example,
               "bars": bars_example, "series": series_example, "sampling": sampling_example,
-              "labeling": labeling_example}
+              "labeling": labeling_example, "fracdiff": fracdiff_example}
     if which == "trades":
         sys.stdout.write(trades_csv() + "\n")
         sys.exit(0)

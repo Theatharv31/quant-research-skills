@@ -10,7 +10,7 @@
   "plugins": [
     {
       "name": "quant-research",
-      "description": "16 skills for quant research: build bars and series from raw market data, label events (triple barrier, meta-labeling), and check backtests for look-ahead, selection bias, costs and other errors",
+      "description": "17 skills for quant research: build bars and series from raw market data, label events (triple barrier, meta-labeling), make features stationary (fractional differentiation), and check backtests for look-ahead, selection bias, costs and other errors",
       "source": "./",
       "strict": false,
       "skills": [
@@ -28,6 +28,7 @@
         "./skills/selection-bias-check",
         "./skills/signal-decay",
         "./skills/single-product-bars",
+        "./skills/stationary-features",
         "./skills/trade-ledger-profile",
         "./skills/universe-and-data-audit"
       ]
