@@ -9,13 +9,13 @@ description: Decides whether and how to ensemble a model, following AFML ch. 6 -
 
 An ensemble combines many learners of the same algorithm into one that performs better than any of them. Ensembles help reduce bias and/or variance (López de Prado, 2018, section 6.2). They cannot reduce noise. In finance, overfitting "is often a greater concern than underfitting" because of the low signal-to-noise ratio (6.6). Overlapping labels also inflate the out-of-bag score used to judge an ensemble (6.3.3).
 
-**Where it sits:** after labels and sample weights (`labeling-methods`, AFML ch. 3–4) and stationary features (`stationary-features`, ch. 5); before feature importance (ch. 8), hyper-parameter tuning (ch. 9) and the backtest (`selection-bias-check`). Every score here comes from purged cross-validation (ch. 7; `point-in-time-audit`).
+**Where it sits:** after labels and sample weights (`labeling-methods`, AFML ch. 3–4) and stationary features (`stationary-features`, ch. 5); before feature importance (ch. 8), hyper-parameter tuning (ch. 9) and the backtest (`selection-bias-check`). Every score here comes from purged cross-validation (ch. 7; `purged-cross-validation`).
 
 **Terms used here:**
 - **Member:** one fitted learner in the ensemble (a tree, an estimator).
 - **σ², ρ (AFML 6.3.1):** a member's forecast variance and the mean correlation between members, both over the randomness of training at a fixed input. Not the noise variance σ²_ε of section 1.
 - **ū:** mean label uniqueness (AFML 4.4), from `labeling-methods`.
-- **Purged CV:** k-fold in time order, removing training labels that overlap the test fold, plus an embargo after it (AFML 7.4; `point-in-time-audit`'s `purge` section builds the folds).
+- **Purged CV:** k-fold in time order, removing training labels that overlap the test fold, plus an embargo after it (AFML 7.4; `purged-cross-validation` builds the folds).
 - **Constant forecast:** always predicting the majority class (or the mean outcome).
 
 ## 1. The three errors (AFML 6.2)
@@ -157,7 +157,7 @@ Checked on scikit-learn 1.6.1:
 
 ```text
 - [ ] Labels with uniqueness (labeling-methods); run plan.samples
-- [ ] Purged, embargoed CV folds (point-in-time-audit purge; AFML ch. 7)
+- [ ] Purged, embargoed CV folds (purged-cross-validation; AFML ch. 7)
 - [ ] Purged CV vs a constant forecast: variance, bias or noise (section 2, step 2)
 - [ ] Choose the method (section 2); set max_samples, max_features, leaf size, weights
 - [ ] Fit; run diagnose on the members' held-out predictions, with y and the

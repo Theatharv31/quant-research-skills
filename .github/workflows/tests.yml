@@ -44,7 +44,8 @@ jobs:
                    bar-sampling-methods:sampling:bar-sampling-methods \
                    labeling-methods:labels:labeling-methods \
                    stationary-features:fracdiff:stationary-features \
-                   ensemble-methods:ensemble:ensemble-methods; do
+                   ensemble-methods:ensemble:ensemble-methods \
+                   purged-cross-validation:purged_cv:purged-cross-validation; do
             IFS=: read -r skill script example <<< "$s"
             python -I "skills/$skill/scripts/$script.py" < "examples/$example.json" > /dev/null
           done
@@ -66,6 +67,7 @@ jobs:
           python -I examples/generate.py labeling | cmp - examples/labeling-methods.json
           python -I examples/generate.py fracdiff | cmp - examples/stationary-features.json
           python -I examples/generate.py ensemble | cmp - examples/ensemble-methods.json
+          python -I examples/generate.py purged_cv | cmp - examples/purged-cross-validation.json
       - name: Plugin manifest lists every skill
         run: |
           python -I - <<'PY'

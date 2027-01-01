@@ -17,6 +17,7 @@
     python3 -I examples/generate.py labeling > examples/labeling-methods.json
     python3 -I examples/generate.py fracdiff > examples/stationary-features.json
     python3 -I examples/generate.py ensemble > examples/ensemble-methods.json
+    python3 -I examples/generate.py purged_cv > examples/purged-cross-validation.json
 
 Standard library only, fixed seeds. The committed JSON files are the reference
 inputs; this script documents how they were made. The data is synthetic and
@@ -568,6 +569,57 @@ def ensemble_example() -> dict:
                          "oob_score": round(oob_acc, 6), "cv_scores": cv}}
 
 
+def purged_cv_example() -> dict:
+    """Event-sampled labels on 6,000 hourly bars of a random walk (sd 0.5% per bar).
+    An event fires when the cumulative log return since the last event reaches
+    +-1% (a symmetric CUSUM filter). Each label runs from its event to the first
+    touch of +-1.5% or 48 bars, whichever comes first, so spans vary and overlap.
+    The audit section holds two split schemes a researcher might try first:
+    shuffled 5-fold (random.shuffle, seed below) and plain contiguous 5-fold."""
+    from datetime import datetime, timedelta, timezone
+    rng = random.Random(20270102)
+    n, t0 = 6000, datetime(2025, 1, 6, tzinfo=timezone.utc)
+    logp = [0.0]
+    for _ in range(n - 1):
+        logp.append(logp[-1] + rng.gauss(0.0, 0.005))
+    events, acc = [], 0.0
+    for t in range(1, n):
+        acc += logp[t] - logp[t - 1]
+        if abs(acc) >= 0.01:
+            events.append(t)
+            acc = 0.0
+    ends = []
+    for e in events:
+        end = min(e + 48, n - 1)
+        for t in range(e + 1, end + 1):
+            if abs(logp[t] - logp[e]) >= 0.015:
+                end = t
+                break
+        ends.append(end)
+
+    def ts(i):
+        return (t0 + timedelta(hours=i)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    m = len(events)
+    order = list(range(m))
+    rng.shuffle(order)
+    size = [m // 5 + (1 if i < m % 5 else 0) for i in range(5)]
+    shuffled, lo = [], 0
+    for sz in size:
+        test = sorted(order[lo:lo + sz])
+        lo += sz
+        tset = set(test)
+        shuffled.append({"train": [i for i in range(m) if i not in tset], "test": test})
+    plain, lo = [], 0
+    for sz in size:
+        test = list(range(lo, lo + sz))
+        plain.append({"train": [i for i in range(m) if i < lo or i >= lo + sz], "test": test})
+        lo += sz
+    return {"labels": {"start": [ts(e) for e in events], "end": [ts(x) for x in ends]},
+            "split": {"scheme": "kfold", "n_splits": 5, "embargo": {"duration": 48 * 3600}},
+            "audit": {"splits": shuffled + plain}}
+
+
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else ""
     makers = {"pbo": pbo_example, "costs": costs_example, "robustness": robustness_example,
@@ -575,7 +627,7 @@ if __name__ == "__main__":
               "lw": sharpe_difference_example, "live": live_example, "decay": decay_example,
               "bars": bars_example, "series": series_example, "sampling": sampling_example,
               "labeling": labeling_example, "fracdiff": fracdiff_example,
-              "ensemble": ensemble_example}
+              "ensemble": ensemble_example, "purged_cv": purged_cv_example}
     if which == "trades":
         sys.stdout.write(trades_csv() + "\n")
         sys.exit(0)

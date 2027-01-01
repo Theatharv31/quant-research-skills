@@ -145,7 +145,7 @@ So:
 
 Not computed here:
 - **Which features predict:** feature importance (MDI, MDA, SFI; AFML ch. 8).
-- **Validation without leakage:** purged and embargoed cross-validation (AFML ch. 7; `point-in-time-audit`) and combinatorial purged cross-validation (ch. 12).
+- **Validation without leakage:** purged and embargoed cross-validation (AFML ch. 7) and combinatorial purged cross-validation (ch. 12), both in `purged-cross-validation`.
 - **Structural breaks** (AFML ch. 17): a break can make a level look non-stationary, or a differenced series look stationary within one regime.
 - **Cointegration:** the book (5.7) presents FFD as an alternative to it for ML forecasting.
 

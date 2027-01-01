@@ -14,6 +14,7 @@ An assistant working on a backtest rarely gets the arithmetic wrong. The errors 
 | Wrong target | Labels use a fixed horizon and a constant threshold, so calm periods are all 0 and stops the strategy would hit are ignored; a model is asked to pick the side when a rule or analyst already does | `labeling-methods` |
 | Wrong feature scale | A level feature drifts out of the range the model was trained on, or is replaced by returns that discard its memory; d is chosen on the whole sample, or read off one test as if it proved stationarity | `stationary-features` |
 | Wrong model error | Bagging or boosting chosen without knowing whether the error is bias, variance or noise; an out-of-bag score inflated by overlapping labels is read as skill | `ensemble-methods` |
+| Wrong validation | Shuffled or plain k-fold on labels that overlap in time, so training rows share information with the test rows and the score rises with the number of folds | `purged-cross-validation` |
 | Wrong clock | A feature uses a bar, print or revision that wasn't published yet | `point-in-time-audit` |
 | Wrong denominator | The best of many variants is reported as if it were the only one | `selection-bias-check` |
 | Wrong benchmark | Market direction is read as skill; long vs short conclusions reflect the regime | `edge-attribution` |
@@ -130,6 +131,19 @@ Formulas follow López de Prado (2018), ch. 6, unless marked. Checked against nu
 - **Class vote:** a tie scores 1/(number tied) when the true label is among them.
 - **Breiman (2001), section 2.2:** raw margin rmg_i = 1{h_i = y} − 1{h_i = ĵ}, ĵ the wrong class with most votes for that observation; mr = mean of rmg over members; strength s = mean of mr; ρ̄ = mean over distinct member pairs of Cov(rmg_i, rmg_j) / mean over distinct pairs of sd_i·sd_j (the paper's E[ρ sd sd′]/E[sd sd′]); bound ρ̄(1 − s²)/s² (Theorem 2.3) for s > 0. For two classes ρ̄ is the sd-weighted mean pairwise correlation of the members' correctness.
 - **Out-of-bag vs CV:** gap = oob − mean(cv), also in units of the naive sd(cv)/√k; fold scores are dependent and no unbiased estimator of k-fold CV variance exists (Bengio & Grandvalet, 2004), so this is a rough guide.
+
+### Cross-validation (`purged_cv.py`)
+
+Follows López de Prado (2018), ch. 7 and 12. Checked against the book's `PurgedKFold` (Snippet 7.3, with `.iloc` for positions), a brute-force implementation of the overlap and embargo definitions, the book's Figure 12.2, and scikit-learn splitters (1,141 comparisons, 0 mismatches).
+
+- **Overlap** (7.4.1): labels [s_i, e_i] and [s_j, e_j] overlap if s_i ≤ e_j and e_i ≥ s_j (`endpoint_overlap: true`, as Snippet 7.1), or with strict inequalities (`false`, as Snippet 7.3).
+- **Purge:** each contiguous test block [lo, hi] is one window [s_lo, max e over the block]; every training label overlapping a window is dropped.
+- **Embargo** (7.4.2): after each window, the next n observations starting at or after its end (Snippet 7.3 counts from the first start ≥ the window end; with `endpoint_overlap: true`, from the first start > it), or those starting within a duration d of it. `fraction` f gives n = int(T·f).
+- **k-fold folds:** numpy `array_split` sizes, the first T mod k folds one larger (as Snippet 7.3).
+- **Walk-forward** (12.2): train = labels ending before the test fold starts (at or before, with `endpoint_overlap: false`); the first fold is not tested; `max_train` keeps the latest n.
+- **CPCV** (12.4.1): N groups, the first N − 1 of ⌊T/N⌋ observations; C(N, k) splits in lexicographic order; φ = C(N − 1, k − 1) paths; path p takes, for each group, the p-th split (in order) that tests it (Figure 12.2).
+- **Label span in observations:** for each i, the number of j > i with s_j ≤ e_i.
+- **Audit:** the same purge and embargo applied to a given split's test blocks; also counts positions in both sets, and flags test sets made mostly of single-observation blocks.
 
 ### Multiple testing (`selection.py`)
 
@@ -334,6 +348,11 @@ When a market's interval changes, `funding_schedule` splits time into segments [
 - M. López de Prado (2020). *Machine Learning for Asset Managers*. Cambridge University Press, ch. 5 (financial labels).
 - M. López de Prado (2018). *Advances in Financial Machine Learning*. Wiley, ch. 5 (fractionally differentiated features).
 - J. R. M. Hosking (1981). Fractional Differencing. *Biometrika*, 68(1).
+- M. López de Prado (2018). *Advances in Financial Machine Learning*. Wiley, ch. 7 (cross-validation in finance), ch. 9 (hyper-parameter tuning), ch. 12 (backtesting through cross-validation).
+- P. Burman, E. Chow, D. Nolan (1994). A Cross-Validatory Method for Dependent Data. *Biometrika*, 81(2).
+- J. Racine (2000). Consistent Cross-Validatory Model-Selection for Dependent Data: hv-Block Cross-Validation. *Journal of Econometrics*, 99(1).
+- C. Bergmeir, R. J. Hyndman, B. Koo (2018). A Note on the Validity of Cross-Validation for Evaluating Autoregressive Time Series Prediction. *Computational Statistics & Data Analysis*, 120.
+- S. Bates, T. Hastie, R. Tibshirani (2024). Cross-Validation: What Does It Estimate and How Well Does It Do It? *Journal of the American Statistical Association*, 119(546).
 - Y. Bengio, Y. Grandvalet (2004). No Unbiased Estimator of the Variance of K-Fold Cross-Validation. *Journal of Machine Learning Research*, 5.
 - L. Breiman (2001). Random Forests. *Machine Learning*, 45(1).
 - A. Krogh, J. Vedelsby (1995). Neural Network Ensembles, Cross Validation, and Active Learning. *Advances in Neural Information Processing Systems*, 7.
