@@ -18,6 +18,7 @@
     python3 -I examples/generate.py fracdiff > examples/stationary-features.json
     python3 -I examples/generate.py ensemble > examples/ensemble-methods.json
     python3 -I examples/generate.py purged_cv > examples/purged-cross-validation.json
+    python3 -I examples/generate.py importance > examples/feature-importance.json
 
 Standard library only, fixed seeds. The committed JSON files are the reference
 inputs; this script documents how they were made. The data is synthetic and
@@ -458,10 +459,12 @@ def fracdiff_example() -> dict:
             "include_series": False}
 
 
-def _tree_fit(X, y, idx, rng, max_depth, min_leaf, n_feat):
+def _tree_fit(X, y, idx, rng, max_depth, min_leaf, n_feat, imp=None):
     """A small classification tree (Gini, binary 0/1 labels) grown on rows idx.
     Each split looks at n_feat features drawn at random, as a random forest does.
-    Returns nested tuples: ("leaf", p1) or ("split", feature, threshold, left, right)."""
+    Returns nested tuples: ("leaf", p1) or ("split", feature, threshold, left, right).
+    If imp is a dict, each split adds its impurity decrease (in n * Gini units) to
+    imp[feature]: the raw material of MDI."""
     ones = sum(y[i] for i in idx)
     n = len(idx)
     if max_depth == 0 or n < 2 * min_leaf or ones == 0 or ones == n:
@@ -486,9 +489,11 @@ def _tree_fit(X, y, idx, rng, max_depth, min_leaf, n_feat):
                 best = (score, f, (a + b) / 2, order[:pos], order[pos:])
     if best is None:
         return ("leaf", ones / n)
-    _, f, thr, li, ri = best
-    return ("split", f, thr, _tree_fit(X, y, li, rng, max_depth - 1, min_leaf, n_feat),
-            _tree_fit(X, y, ri, rng, max_depth - 1, min_leaf, n_feat))
+    score, f, thr, li, ri = best
+    if imp is not None:
+        imp[f] = imp.get(f, 0.0) + (n - ones * ones / n) - score
+    return ("split", f, thr, _tree_fit(X, y, li, rng, max_depth - 1, min_leaf, n_feat, imp),
+            _tree_fit(X, y, ri, rng, max_depth - 1, min_leaf, n_feat, imp))
 
 
 def _tree_prob(node, x):
@@ -620,6 +625,83 @@ def purged_cv_example() -> dict:
             "audit": {"splits": shuffled + plain}}
 
 
+def feature_importance_example() -> dict:
+    """1,500 independent observations (labels don't overlap, so contiguous folds need
+    no purging) and six features, all N(0, 1):
+    - ret_5 carries a main effect; ret_10 is a near-copy of it (correlation 0.95);
+    - vol_ratio and spread_z matter only together: the label depends on the product
+      of their signs (a joint effect, invisible to each alone);
+    - probe_1 and probe_2 are random columns added on purpose as a bar to beat.
+    Label: 1 if 0.7 * ret_5 + 0.7 * sign(vol_ratio) * sign(spread_z) + N(0, 1) > 0.
+    The names are only labels; the data is synthetic.
+    Model: 25 bagged trees (depth 5, at least 10 rows per leaf, one random feature per
+    split, as the book's max_features=1). 5 contiguous folds. MDA: accuracy before and
+    after permuting each feature's test values. SFI: the same model on each feature
+    alone. Baseline: the training fold's majority class, scored on the test fold.
+    MDI: per-tree impurity decrease shares from a fit on all observations."""
+    rng = random.Random(20270103)
+    n = 1500
+    names = ["ret_5", "ret_10", "vol_ratio", "spread_z", "probe_1", "probe_2"]
+    X, y = [], []
+    for _ in range(n):
+        r5 = rng.gauss(0.0, 1.0)
+        r10 = 0.95 * r5 + (1 - 0.95 ** 2) ** 0.5 * rng.gauss(0.0, 1.0)
+        vr, sz = rng.gauss(0.0, 1.0), rng.gauss(0.0, 1.0)
+        joint = (1 if vr > 0 else -1) * (1 if sz > 0 else -1)
+        X.append([round(v, 6) for v in (r5, r10, vr, sz, rng.gauss(0.0, 1.0), rng.gauss(0.0, 1.0))])
+        y.append(1 if 0.7 * r5 + 0.7 * joint + rng.gauss(0.0, 1.0) > 0 else 0)
+
+    def forest(rows, cols, seed, with_imp=False):
+        r = random.Random(seed)
+        Xs = [[X[i][c] for c in cols] for i in range(n)]
+        trees, imps = [], []
+        for _ in range(25):
+            draw = [rows[r.randrange(len(rows))] for _ in range(len(rows))]
+            imp = {} if with_imp else None
+            trees.append(_tree_fit(Xs, y, draw, r, 5, 10, 1, imp))
+            imps.append(imp)
+        return trees, Xs, imps
+
+    def accuracy(trees, rows, Xs):
+        return sum(1 for i in rows if (sum(_tree_prob(t, Xs[i]) for t in trees) / len(trees) >= 0.5)
+                   == (y[i] == 1)) / len(rows)
+
+    folds = [list(range(k * 300, (k + 1) * 300)) for k in range(5)]
+    base, permuted, sfi, baseline = [], [], [], []
+    for k, te in enumerate(folds):
+        tr = [i for i in range(n) if i < te[0] or i > te[-1]]
+        majority = 1 if 2 * sum(y[i] for i in tr) >= len(tr) else 0
+        baseline.append(sum(1 for i in te if y[i] == majority) / len(te))
+        trees, Xs, _ = forest(tr, range(6), 100 + k)
+        base.append(round(accuracy(trees, te, Xs), 6))
+        row = []
+        for j in range(6):
+            col = [Xs[i][j] for i in te]
+            rng.shuffle(col)
+            Xp = [r[:] for r in Xs]
+            for i, v in zip(te, col):
+                Xp[i][j] = v
+            row.append(round(accuracy(trees, te, Xp), 6))
+        permuted.append(row)
+        srow = []
+        for j in range(6):
+            t1, X1, _ = forest(tr, [j], 200 + 10 * k + j)
+            srow.append(round(accuracy(t1, te, X1), 6))
+        sfi.append(srow)
+    trees, _, imps = forest(list(range(n)), range(6), 7, with_imp=True)
+    per_tree = []
+    for imp in imps:
+        tot = sum(imp.values())
+        per_tree.append([round(imp.get(j, 0.0) / tot, 6) for j in range(6)])
+    bl = round(sum(baseline) / len(baseline), 6)
+    return {"features": names, "probes": ["probe_1", "probe_2"],
+            "mdi": {"per_tree": per_tree},
+            "mda": {"scoring": "accuracy", "base": base, "permuted": permuted, "baseline": bl},
+            "sfi": {"scoring": "accuracy", "scores": sfi, "baseline": bl},
+            "pca": {"X": X, "variance_threshold": 0.95},
+            "clusters": {"min_abs_corr": 0.7}}
+
+
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else ""
     makers = {"pbo": pbo_example, "costs": costs_example, "robustness": robustness_example,
@@ -627,7 +709,8 @@ if __name__ == "__main__":
               "lw": sharpe_difference_example, "live": live_example, "decay": decay_example,
               "bars": bars_example, "series": series_example, "sampling": sampling_example,
               "labeling": labeling_example, "fracdiff": fracdiff_example,
-              "ensemble": ensemble_example, "purged_cv": purged_cv_example}
+              "ensemble": ensemble_example, "purged_cv": purged_cv_example,
+              "importance": feature_importance_example}
     if which == "trades":
         sys.stdout.write(trades_csv() + "\n")
         sys.exit(0)

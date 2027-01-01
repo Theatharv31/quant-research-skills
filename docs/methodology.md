@@ -15,6 +15,7 @@ An assistant working on a backtest rarely gets the arithmetic wrong. The errors 
 | Wrong feature scale | A level feature drifts out of the range the model was trained on, or is replaced by returns that discard its memory; d is chosen on the whole sample, or read off one test as if it proved stationarity | `stationary-features` |
 | Wrong model error | Bagging or boosting chosen without knowing whether the error is bias, variance or noise; an out-of-bag score inflated by overlapping labels is read as skill | `ensemble-methods` |
 | Wrong validation | Shuffled or plain k-fold on labels that overlap in time, so training rows share information with the test rows and the score rises with the number of folds | `purged-cross-validation` |
+| Wrong features | A feature is kept because its in-sample MDI is high, or dropped because it is useless alone or shares its information with a correlated feature | `feature-importance` |
 | Wrong clock | A feature uses a bar, print or revision that wasn't published yet | `point-in-time-audit` |
 | Wrong denominator | The best of many variants is reported as if it were the only one | `selection-bias-check` |
 | Wrong benchmark | Market direction is read as skill; long vs short conclusions reflect the regime | `edge-attribution` |
@@ -144,6 +145,18 @@ Follows López de Prado (2018), ch. 7 and 12. Checked against the book's `Purged
 - **CPCV** (12.4.1): N groups, the first N − 1 of ⌊T/N⌋ observations; C(N, k) splits in lexicographic order; φ = C(N − 1, k − 1) paths; path p takes, for each group, the p-th split (in order) that tests it (Figure 12.2).
 - **Label span in observations:** for each i, the number of j > i with s_j ≤ e_i.
 - **Audit:** the same purge and embargo applied to a given split's test blocks; also counts positions in both sets, and flags test sets made mostly of single-observation blocks.
+
+### Feature importance (`importance.py`)
+
+Follows López de Prado (2018), ch. 8. Checked against the book's Snippets 8.2, 8.3 and 8.5 (in pandas/numpy), scipy (`weightedtau`, `spearmanr`, average-linkage clustering) and scikit-learn forests (954 comparisons, 0 mismatches).
+
+- **MDI** (Snippet 8.2): per feature, the mean over trees of its impurity share, leaving out zeros (the feature was never drawn with `max_features=1`) unless `zeros: "zero"`; means rescaled to sum to 1. Standard error: sd / √(trees that used the feature), rescaled the same way (the book divides by all trees).
+- **MDA** (Snippet 8.3): per fold, (base − permuted) / −permuted for negative log loss, (base − permuted) / (1 − permuted) for accuracy, base − permuted otherwise; mean and sd/√folds. Verdict: "helps" if mean > 2 s.e., "hurts" if mean < −2 s.e.
+- **SFI** (Snippet 8.4): mean and sd/√folds of each single-feature score; against `baseline` with the same 2 s.e. rule.
+- **Probes** (ours): with random columns named in `probes`, a feature is "above probes" if its mean beats the best probe's mean; the flags then use that bar.
+- **PCA** (Snippet 8.5): Z standardised with the sample sd; eigenvalues and eigenvectors of the correlation matrix Z'Z/(T − 1) by cyclic Jacobi rotations; components kept: the fewest with cumulative share ≥ the threshold; each eigenvector's largest loading made positive.
+- **Weighted Kendall's tau** (Snippet 8.6; Vigna, 2015): hyperbolic weights 1/(r + 1) with r the 0-based rank, additive pair weights, averaged over the decreasing lexicographic rankings by (x, y) and (y, x), as `scipy.stats.weightedtau`'s default; computed between importances and 1/(PCA rank).
+- **Groups:** average-linkage agglomerative clustering on 1 − |correlation|, merging while the average |correlation| between groups is at least `min_abs_corr`.
 
 ### Multiple testing (`selection.py`)
 
@@ -354,6 +367,8 @@ When a market's interval changes, `funding_schedule` splits time into segments [
 - C. Bergmeir, R. J. Hyndman, B. Koo (2018). A Note on the Validity of Cross-Validation for Evaluating Autoregressive Time Series Prediction. *Computational Statistics & Data Analysis*, 120.
 - S. Bates, T. Hastie, R. Tibshirani (2024). Cross-Validation: What Does It Estimate and How Well Does It Do It? *Journal of the American Statistical Association*, 119(546).
 - Y. Bengio, Y. Grandvalet (2004). No Unbiased Estimator of the Variance of K-Fold Cross-Validation. *Journal of Machine Learning Research*, 5.
+- M. López de Prado (2018). *Advances in Financial Machine Learning*. Wiley, ch. 8 (feature importance).
+- S. Vigna (2015). A Weighted Correlation Index for Rankings with Ties. *Proceedings of the 24th International Conference on World Wide Web*, 1166–1176.
 - L. Breiman (2001). Random Forests. *Machine Learning*, 45(1).
 - A. Krogh, J. Vedelsby (1995). Neural Network Ensembles, Cross Validation, and Active Learning. *Advances in Neural Information Processing Systems*, 7.
 - D. A. Dickey, W. A. Fuller (1979). Distribution of the Estimators for Autoregressive Time Series with a Unit Root. *Journal of the American Statistical Association*, 74(366).

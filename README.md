@@ -32,6 +32,7 @@ The skills follow a research workflow. **Data analysis** structures raw data int
 | [`stationary-features`](skills/stationary-features/SKILL.md) | How little must a feature be differenced to be stationary, and how much memory survives? (Fractional differentiation: fixed-width window FFD and expanding window; minimum d by ADF, with a KPSS cross-check; correlation kept, data lost to the window, weight sum; d chosen on training data only) | `fracdiff.py` |
 | [`ensemble-methods`](skills/ensemble-methods/SKILL.md) | Is the model's error bias, variance or noise, will an ensemble reduce it, and is its score real? (Bias, variance or noise against a constant forecast; bagging variance σ²(ρ + (1 − ρ)/N), majority-vote accuracy, max_samples from label uniqueness; members' spread, ambiguity and Breiman's strength from held-out predictions; out-of-bag vs. purged CV) | `ensemble.py` |
 | [`purged-cross-validation`](skills/purged-cross-validation/SKILL.md) | Does the score come from the model, or from test information that leaked into training? (Shuffled, plain and purged k-fold, embargo, walk-forward and combinatorial purged CV, chosen by purpose; purged and embargoed splits from label start and end times; leakage audit of any existing split, e.g. scikit-learn KFold or TimeSeriesSplit) | `purged_cv.py` |
+| [`feature-importance`](skills/feature-importance/SKILL.md) | Which features carry the model's out-of-sample skill, and which only look important? (MDI, MDA and SFI read together; substitutes and joint effects; random probes as the bar; orthogonal features by PCA with the weighted Kendall's tau check; correlation groups for clustered importance) | `importance.py` |
 
 ### Validation: from idea to live trading
 
@@ -71,6 +72,7 @@ The skills follow a research workflow. **Data analysis** structures raw data int
 17. [How little differencing does a price feature need?](use-cases/17-stationary-features.md): with the book's test settings the minimum d is 0.32 and keeps a 0.989 correlation with log prices, but the series has a unit root by construction; d* moves from 0.26 to 0.82 with the threshold and lag choice, and no d up to 1 passes both ADF and KPSS.
 18. [A random forest that scores 64% on a target with nothing to find](use-cases/18-ensemble-methods.md): 40 bagged trees on overlapping labels of a random walk reach 64.5% out-of-bag accuracy; purged CV gives 50.2% and later labels 49.0%. Averaging cut the Brier score from 0.295 to 0.257, still worse than a constant forecast.
 19. [Half of every training set overlaps the test set](use-cases/19-purged-cross-validation.md): with 863 event-based labels, shuffled 5-fold puts 51–55% of each training set in overlap with a test label, plain 5-fold leaks 14 labels at fold edges, and purged 5-fold with a 48-hour embargo costs at most 1.9% of a training set; `TimeSeriesSplit` is clean only from `gap=5`.
+20. [Two features that look useless alone, and a random column that passes](use-cases/20-feature-importance.md): a feature pair with no effect alone (single-feature accuracy 0.48–0.51) lowers accuracy by 1.3–1.5 points when permuted, a random probe passes the 2-standard-error rule, and two near-copies split MDI 0.37 / 0.30.
 
 All example data is synthetic and lives in [`examples/`](examples/). The large inputs are produced by the seeded generator [`examples/generate.py`](examples/generate.py).
 
@@ -78,7 +80,7 @@ All example data is synthetic and lives in [`examples/`](examples/). The large i
 
 Requires [Claude Code](https://code.claude.com/docs/en/overview) and Python 3.10+ (standard library only).
 
-**As a plugin** (all 19 skills, updated with the repo). In Claude Code:
+**As a plugin** (all 20 skills, updated with the repo). In Claude Code:
 
 ```text
 /plugin marketplace add Theatharv31/quant-research-skills
@@ -117,7 +119,7 @@ python3 -I skills/selection-bias-check/scripts/selection.py < examples/selection
 - **Refuse rather than guess.** Ambiguous timestamps, unstated boundary rules and missing data raise an error or produce `unknown`.
 - **Exact arithmetic where it matters.** Timestamps are handled as integer nanoseconds, never floats.
 - **No hidden randomness.** Every helper is deterministic. PBO enumerates all splits instead of sampling them. The two places that draw random numbers (the Reality Check and Romano-Wolf bootstrap, and uniform downsampling) require an explicit seed, and the bootstrap reports its Monte Carlo error.
-- **Every number is tested.** 220 unit tests check the helpers against values worked out by hand from the published formulas, or computed by the reference implementation (statsmodels, for the stationarity tests). See [`tests/`](tests/).
+- **Every number is tested.** 237 unit tests check the helpers against values worked out by hand from the published formulas, or computed by the reference implementation (statsmodels, for the stationarity tests). See [`tests/`](tests/).
 
 See [`docs/methodology.md`](docs/methodology.md) for the reasoning behind each check and the formulas used, and [`docs/reading-map.md`](docs/reading-map.md) for the books and papers behind each skill.
 

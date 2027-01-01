@@ -93,7 +93,7 @@ Transforming the whole series at a chosen d (the output `series` is the feature,
 - [ ] Choose d (section 5) and keep it fixed for the test period. Every d and threshold
       tried is a trial (selection-bias-check)
 - [ ] Transform the whole series at that d (each value uses only past values)
-- [ ] Check that the feature predicts (feature importance, AFML ch. 8), with
+- [ ] Check that the feature predicts (feature-importance, AFML ch. 8), with
       walk-forward or combinatorial purged validation (AFML ch. 7, 12)
 - [ ] Report (section 7)
 ```
@@ -144,7 +144,7 @@ So:
 ## 6. Beyond this skill
 
 Not computed here:
-- **Which features predict:** feature importance (MDI, MDA, SFI; AFML ch. 8).
+- **Which features predict:** feature importance (MDI, MDA, SFI; AFML ch. 8), in `feature-importance`.
 - **Validation without leakage:** purged and embargoed cross-validation (AFML ch. 7) and combinatorial purged cross-validation (ch. 12), both in `purged-cross-validation`.
 - **Structural breaks** (AFML ch. 17): a break can make a level look non-stationary, or a differenced series look stationary within one regime.
 - **Cointegration:** the book (5.7) presents FFD as an alternative to it for ML forecasting.

@@ -13,7 +13,7 @@ Cross-validation (CV) estimates how a model does on data it was not fitted on. I
 
 The book is blunt: "Overfitting will take place, and CV will not be able to detect it. In fact, CV will contribute to overfitting through hyper-parameter tuning" (7.1).
 
-**Where it sits:** after labels and sample weights (`labeling-methods`, AFML ch. 3–4) and features (`stationary-features`, ch. 5). Every later step scores models with it: ensembles (`ensemble-methods`, ch. 6), feature importance (ch. 8), hyper-parameter tuning (ch. 9), backtesting (ch. 12). Whether each input was known at decision time is a separate check (`point-in-time-audit`).
+**Where it sits:** after labels and sample weights (`labeling-methods`, AFML ch. 3–4) and features (`stationary-features`, ch. 5). Every later step scores models with it: ensembles (`ensemble-methods`, ch. 6), feature importance (`feature-importance`, ch. 8), hyper-parameter tuning (ch. 9), backtesting (ch. 12). Whether each input was known at decision time is a separate check (`point-in-time-audit`).
 
 **Terms used here:**
 - **Label span:** the interval [t₀, t₁] a label depends on, e.g. from the event to the first barrier touch.
