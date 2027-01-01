@@ -50,12 +50,43 @@ The book's rule: "Backtesting is not a research tool. Feature importance is." (S
 
 5. **Use MDI as a fast screen,** not as evidence: above the equal share is necessary, not sufficient. Where MDI and MDA disagree, trust MDA.
 6. **If features are correlated,** run the analysis on orthogonal features or on clusters (sections 3–4), then map back.
-7. **Across instruments** (8.5): importance computed per instrument and averaged (parallelized) is fast, but substitutes can swap rank between instruments. Stacking all instruments into one dataset, with each instrument's features transformed to be comparable (e.g. standardised on a rolling trailing window), gives one importance, with more data and without averaging away substitutes. The book usually prefers stacking.
+7. **Across instruments,** choose parallelized or stacked importance (8.5; next subsection).
 
 **Examples:**
 - A 5-bar and a 10-bar momentum feature correlate at 0.9. MDA gives each little importance; SFI says each predicts well alone. They are substitutes: permute them together (clustered MDA) or replace them by their first principal component.
 - A volatility feature that predicts nothing alone but changes how momentum works: MDA high, SFI at baseline. A joint effect; keep it.
 - A feature with top MDI and MDA near 0: the trees split on it in-sample, but it does not help out of sample. Don't report it as important.
+
+### Across instruments: parallelized vs. stacked (8.5)
+
+The book describes two ways to study importance over a universe of instruments.
+
+**Parallelized:** for each instrument i, build its own dataset (X_i, y_i), compute the importance of each feature j by each method k, then combine the results across the universe into one importance per feature and method.
+- **For:** fast, because each instrument runs separately, in parallel.
+- **Evidence it gives:** "Features that are important across a wide variety of instruments are more likely to be associated with an underlying phenomenon, particularly when these feature importances exhibit high rank correlation across the criteria" (MDI, MDA, SFI). The book suggests studying the mechanism behind such features.
+- **Against:** because of substitution effects, important features may swap ranks from one instrument to the next, which makes each per-instrument estimate noisier. The book calls this relatively minor when averaging over a large enough universe.
+
+**Stacked ("features stacking"):** transform each instrument's features so they have a similar distribution (the book's example: standardised on a rolling trailing window), stack all instruments into one dataset (X, y), and fit one classifier, "as if the entire investment universe were in fact a single instrument". Then run MDA, SFI and MDI once on it.
+- **For** (the book's four points):
+  1. the classifier is fitted on a much larger dataset;
+  2. the importance comes out directly, with no weighting scheme to combine results;
+  3. conclusions are more general and less biased by outliers or overfitting;
+  4. scores are not averaged across instruments, so substitution effects don't dampen them.
+- **Against:** it can need a lot of memory and computing (the book points to its HPC chapters, 20–22).
+- The author usually prefers stacking, for importance and "whenever a classifier can be fit on a set of instruments, including for the purpose of model prediction", because it lowers the chance of overfitting one instrument or a small dataset.
+
+**Which to use** (our reading of the above, not a rule from the book):
+- **Stacked** when the question is "which features matter across the universe" and the features can be made comparable across instruments. This is the default.
+- **Parallelized** when the stacked data doesn't fit in memory or time, or when you want to see how consistent each feature is across instruments: a feature that ranks high on most instruments, by all three methods, is stronger evidence than one high average driven by a few instruments.
+- If instruments are few, parallelized averages are noisy (the book's remedy, a large universe, isn't available); stacking is the better fit.
+
+**Cautions when stacking** (ours, following from purging, not from ch. 8):
+- The rolling standardisation must use past data only (a trailing window, as the book says), or it leaks the future.
+- Split folds by time, not by row: instruments trade at the same times, and their labels can overlap in time across instruments, so an instrument's test period should not appear in another instrument's training rows. Purge and embargo on the label times (`purged-cross-validation`).
+
+**With the helper:** stacked, run it once on the combined results. Parallelized, run it per instrument and combine the `mean` values yourself; report how spread out the ranks are across instruments, not only the average.
+
+**Example:** two momentum features that are close substitutes. Run per instrument, one ranks first on some instruments and the other on the rest, so each instrument's ranking looks unstable, and the average still shares the credit between them. Stacked, they are scored once on all the data; if they stay substitutes there too, treat them as a group (section 4).
 
 ## 3. Orthogonal features (8.4.2)
 
@@ -214,7 +245,7 @@ Checked on pandas 3.0.2, numpy 2.1.3, scipy 1.17.1 and scikit-learn 1.6.1:
 - [ ] Read the pairs (section 2): substitutes, joint effects, in-sample only
 - [ ] Substitutes: clustered MDA, or PCA features plus the weighted tau
 - [ ] Null run: the same analysis with labels shuffled in blocks
-- [ ] Across instruments: stacked (or parallelized) importance
+- [ ] Across instruments: stacked (time-split folds, trailing standardisation) or parallelized (rank spread)
 - [ ] Count every feature set tried as a trial (selection-bias-check)
 - [ ] Report (section 9)
 ```
@@ -225,6 +256,7 @@ Checked on pandas 3.0.2, numpy 2.1.3, scipy 1.17.1 and scikit-learn 1.6.1:
 - for each feature (or group): MDA with s.e., SFI against the baseline, MDI against 1/N, and the reading from section 2;
 - the correlation groups, and how substitutes were handled;
 - for PCA runs: components kept, the weighted tau, and the same tau on shuffled labels;
+- across instruments: stacked or parallelized, and for parallelized, how consistent the ranks were across instruments;
 - the null run, the CV scheme, and the number of feature sets tried.
 
 ## References
