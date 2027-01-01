@@ -43,7 +43,8 @@ jobs:
                    multi-product-series:series:multi-product-series \
                    bar-sampling-methods:sampling:bar-sampling-methods \
                    labeling-methods:labels:labeling-methods \
-                   stationary-features:fracdiff:stationary-features; do
+                   stationary-features:fracdiff:stationary-features \
+                   ensemble-methods:ensemble:ensemble-methods; do
             IFS=: read -r skill script example <<< "$s"
             python -I "skills/$skill/scripts/$script.py" < "examples/$example.json" > /dev/null
           done
@@ -64,6 +65,7 @@ jobs:
           python -I examples/generate.py sampling | cmp - examples/bar-sampling-methods.json
           python -I examples/generate.py labeling | cmp - examples/labeling-methods.json
           python -I examples/generate.py fracdiff | cmp - examples/stationary-features.json
+          python -I examples/generate.py ensemble | cmp - examples/ensemble-methods.json
       - name: Plugin manifest lists every skill
         run: |
           python -I - <<'PY'

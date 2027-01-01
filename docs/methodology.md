@@ -13,6 +13,7 @@ An assistant working on a backtest rarely gets the arithmetic wrong. The errors 
 | Wrong sample | Every bar is treated as an observation, though most carry no event a strategy would act on | `bar-sampling-methods` |
 | Wrong target | Labels use a fixed horizon and a constant threshold, so calm periods are all 0 and stops the strategy would hit are ignored; a model is asked to pick the side when a rule or analyst already does | `labeling-methods` |
 | Wrong feature scale | A level feature drifts out of the range the model was trained on, or is replaced by returns that discard its memory; d is chosen on the whole sample, or read off one test as if it proved stationarity | `stationary-features` |
+| Wrong model error | Bagging or boosting chosen without knowing whether the error is bias, variance or noise; an out-of-bag score inflated by overlapping labels is read as skill | `ensemble-methods` |
 | Wrong clock | A feature uses a bar, print or revision that wasn't published yet | `point-in-time-audit` |
 | Wrong denominator | The best of many variants is reported as if it were the only one | `selection-bias-check` |
 | Wrong benchmark | Market direction is read as skill; long vs short conclusions reflect the regime | `edge-attribution` |
@@ -113,6 +114,22 @@ Formulas follow López de Prado (2018), ch. 5. The series match pandas replicas 
 - **Weight sum:** for 0 < d < 1 and a finite window, Σw ≠ 0 and x̃_t = (Σw)·x_{t−l} + Σ_k w_k (x_{t−k} − x_{t−l}), so a unit root in x survives in x̃, scaled by Σw (arithmetic; not from the book).
 - **ADF** (Dickey & Fuller, 1979; Said & Dickey, 1984): OLS of Δx_t on x_{t−1}, p lagged differences and the deterministic terms ("c", "ct" or "n"); statistic = t-value of x_{t−1}. Fixed p, or p chosen by AIC/BIC on a common sample up to ⌈12(n/100)^¼⌉ (statsmodels' default, attributed to Schwert, 1989), then refitted. p-value: MacKinnon (1994) response surface; critical values: MacKinnon (2010).
 - **KPSS** (Kwiatkowski, Phillips, Schmidt & Shin, 1992): residuals e from the mean (or a linear trend); η = Σ S_t² / n² with S_t = Σ_{s≤t} e_s; long-run variance with Bartlett weights 1 − i/(L + 1); statistic η/σ̂². Lags L: statsmodels' "auto" rule (Hobijn, Franses & Ooms, 2004) or ⌈12(n/100)^¼⌉; p-value interpolated in the KPSS table, so bounded to [0.01, 0.10].
+
+### Ensembles (`ensemble.py`)
+
+Formulas follow López de Prado (2018), ch. 6, unless marked. Checked against numpy, scipy, exact enumeration, Monte Carlo and scikit-learn 1.6.1 forests (67 comparisons, 0 mismatches).
+
+- **Bagged variance** (section 6.3.1): for N members with mean variance σ̄² and mean pairwise correlation ρ̄, V[mean] = σ̄²(ρ̄ + (1 − ρ̄)/N).
+- **Snippet 6.1** (section 6.3.2): P[X > N/k] = 1 − Σ_{i=0}^{⌊N/k⌋} C(N, i) pⁱ(1 − p)^{N−i}, X ~ Binomial(N, p). The book's "sufficiently large N": p/(p − 1/k)², for p > 1/k. Ties at X = N/k count as losses, so for small N divisible by k it can fall below the plurality accuracy.
+- **Plurality vote** (ours): Σ_c C(N, c) p^c (1 − p)^{N−c} · E[1{every wrong class has ≤ c votes} / (1 + number of wrong classes with exactly c)], the N − c wrong votes spread uniformly over k − 1 classes; for k ≥ 3 the expectation is computed by a recursion over the wrong classes (each gets Binomial(remaining, 1/classes left)). Agrees with enumeration of all vote counts to 1e-10. Assumes every member has the same p on every observation.
+- **max_samples** (sections 4.5, 6.3.3): the mean label uniqueness.
+- **Within-observation spread:** s̄² = mean over observations of the variance across members (N − 1 denominator). For members fitted on resamples of one training set D, which are independent given D, s̄² estimates E[V(f | D)] = σ²(1 − ρ) in the notation of 6.3.1 (σ², ρ over the randomness of training at fixed x); σ²ρ = V(E[f | D]) needs refits on other training sets.
+- **Across observations** (not the book's σ², ρ): cross_obs_var = mean over members of the variance of its predictions; cross_obs_corr = mean covariance over distinct pairs / cross_obs_var, from Var(Σ f_i) = Σ V(f_i) + Σ_{i≠j} Cov(f_i, f_j).
+- **Ambiguity decomposition** (Krogh & Vedelsby, 1995, eq. 10, equal weights): MSE(ensemble) = mean member MSE − mean over observations of (1/N) Σ_i (f_i − f̄)².
+- **Fewer members** (algebra): for n members drawn without replacement from the N, E[MSE_n] = MSE_N + s̄²(1/n − 1/N); limit_gain = s̄²/N, the expected further gain from unlimited exchangeable members.
+- **Class vote:** a tie scores 1/(number tied) when the true label is among them.
+- **Breiman (2001), section 2.2:** raw margin rmg_i = 1{h_i = y} − 1{h_i = ĵ}, ĵ the wrong class with most votes for that observation; mr = mean of rmg over members; strength s = mean of mr; ρ̄ = mean over distinct member pairs of Cov(rmg_i, rmg_j) / mean over distinct pairs of sd_i·sd_j (the paper's E[ρ sd sd′]/E[sd sd′]); bound ρ̄(1 − s²)/s² (Theorem 2.3) for s > 0. For two classes ρ̄ is the sd-weighted mean pairwise correlation of the members' correctness.
+- **Out-of-bag vs CV:** gap = oob − mean(cv), also in units of the naive sd(cv)/√k; fold scores are dependent and no unbiased estimator of k-fold CV variance exists (Bengio & Grandvalet, 2004), so this is a rough guide.
 
 ### Multiple testing (`selection.py`)
 
@@ -317,6 +334,9 @@ When a market's interval changes, `funding_schedule` splits time into segments [
 - M. López de Prado (2020). *Machine Learning for Asset Managers*. Cambridge University Press, ch. 5 (financial labels).
 - M. López de Prado (2018). *Advances in Financial Machine Learning*. Wiley, ch. 5 (fractionally differentiated features).
 - J. R. M. Hosking (1981). Fractional Differencing. *Biometrika*, 68(1).
+- Y. Bengio, Y. Grandvalet (2004). No Unbiased Estimator of the Variance of K-Fold Cross-Validation. *Journal of Machine Learning Research*, 5.
+- L. Breiman (2001). Random Forests. *Machine Learning*, 45(1).
+- A. Krogh, J. Vedelsby (1995). Neural Network Ensembles, Cross Validation, and Active Learning. *Advances in Neural Information Processing Systems*, 7.
 - D. A. Dickey, W. A. Fuller (1979). Distribution of the Estimators for Autoregressive Time Series with a Unit Root. *Journal of the American Statistical Association*, 74(366).
 - S. E. Said, D. A. Dickey (1984). Testing for Unit Roots in Autoregressive-Moving Average Models of Unknown Order. *Biometrika*, 71(3).
 - G. W. Schwert (1989). Tests for Unit Roots: A Monte Carlo Investigation. *Journal of Business & Economic Statistics*, 7(2).

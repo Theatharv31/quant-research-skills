@@ -16,6 +16,7 @@
     python3 -I examples/generate.py sampling > examples/bar-sampling-methods.json
     python3 -I examples/generate.py labeling > examples/labeling-methods.json
     python3 -I examples/generate.py fracdiff > examples/stationary-features.json
+    python3 -I examples/generate.py ensemble > examples/ensemble-methods.json
 
 Standard library only, fixed seeds. The committed JSON files are the reference
 inputs; this script documents how they were made. The data is synthetic and
@@ -456,13 +457,125 @@ def fracdiff_example() -> dict:
             "include_series": False}
 
 
+def _tree_fit(X, y, idx, rng, max_depth, min_leaf, n_feat):
+    """A small classification tree (Gini, binary 0/1 labels) grown on rows idx.
+    Each split looks at n_feat features drawn at random, as a random forest does.
+    Returns nested tuples: ("leaf", p1) or ("split", feature, threshold, left, right)."""
+    ones = sum(y[i] for i in idx)
+    n = len(idx)
+    if max_depth == 0 or n < 2 * min_leaf or ones == 0 or ones == n:
+        return ("leaf", ones / n)
+    best = None
+    feats = rng.sample(range(len(X[0])), n_feat)
+    for f in feats:
+        order = sorted(idx, key=lambda i: X[i][f])
+        left1 = 0
+        for pos in range(1, n):
+            left1 += y[order[pos - 1]]
+            if pos < min_leaf or n - pos < min_leaf:
+                continue
+            a, b = X[order[pos - 1]][f], X[order[pos]][f]
+            if a == b:
+                continue
+            r1 = ones - left1
+            gl = pos - left1 * left1 / pos
+            gr = (n - pos) - r1 * r1 / (n - pos)
+            score = gl + gr                      # n * weighted Gini impurity
+            if best is None or score < best[0]:
+                best = (score, f, (a + b) / 2, order[:pos], order[pos:])
+    if best is None:
+        return ("leaf", ones / n)
+    _, f, thr, li, ri = best
+    return ("split", f, thr, _tree_fit(X, y, li, rng, max_depth - 1, min_leaf, n_feat),
+            _tree_fit(X, y, ri, rng, max_depth - 1, min_leaf, n_feat))
+
+
+def _tree_prob(node, x):
+    while node[0] == "split":
+        node = node[3] if x[node[1]] <= node[2] else node[4]
+    return node[1]
+
+
+def ensemble_example() -> dict:
+    """Bagged classification trees on overlapping labels, with no signal to find.
+    1,600 bars of a random walk (sd 1% per bar). At each bar from 60 on: four
+    features (returns over 5, 20 and 60 bars, sd of the last 50 returns) and a
+    label, 1 if the log return over the next 20 bars is positive. Each label spans
+    21 bars, so neighbouring labels share most of their outcome. The target is
+    unpredictable by construction: any accuracy above the base rate is an artefact.
+    Training: the first 1,000 labels. 40 trees (depth 6, at least 5 rows per leaf,
+    2 of 4 features per split), each on a bootstrap sample of full size, as a
+    random forest. Out-of-bag accuracy as scikit-learn computes it; purged 5-fold CV
+    of the same recipe (folds in time order, training labels that overlap the test
+    fold removed); test: the labels starting after the last training label ends.
+    Members' test probabilities go to the diagnostic."""
+    import math
+    rng = random.Random(20270101)
+    n_bars, h = 1600, 20
+    lp = [0.0]
+    rets = []
+    for _ in range(n_bars - 1):
+        r = rng.gauss(0.0, 0.01)
+        rets.append(r)
+        lp.append(lp[-1] + r)
+    X, y, t0 = [], [], []
+    for t in range(60, n_bars - h):
+        window = rets[t - 50:t]
+        m = sum(window) / 50
+        X.append([round(lp[t] - lp[t - 5], 8), round(lp[t] - lp[t - 20], 8),
+                  round(math.sqrt(sum((v - m) ** 2 for v in window) / 49), 8), round(lp[t] - lp[t - 60], 8)])
+        y.append(1 if lp[t + h] - lp[t] > 0 else 0)
+        t0.append(t)
+    n_train = 1000
+    tr = list(range(n_train))
+    te = [i for i in range(n_train, len(y)) if t0[i] > t0[n_train - 1] + h]
+    # uniqueness (AFML 4.3-4.4): label i covers bars t0..t0+h inclusive
+    conc = [0] * n_bars
+    for i in tr:
+        for b in range(t0[i], t0[i] + h + 1):
+            conc[b] += 1
+    uniq = [sum(1.0 / conc[b] for b in range(t0[i], t0[i] + h + 1)) / (h + 1) for i in tr]
+
+    def fit_forest(rows, n_trees, seed):
+        r = random.Random(seed)
+        trees, oob = [], []
+        for _ in range(n_trees):
+            draw = [rows[r.randrange(len(rows))] for _ in range(len(rows))]
+            inbag = set(draw)
+            trees.append(_tree_fit(X, y, draw, r, 6, 5, 2))
+            oob.append([i for i in rows if i not in inbag])
+        return trees, oob
+
+    trees, oob = fit_forest(tr, 40, 1)
+    sums, counts = {}, {}
+    for tree, rows in zip(trees, oob):
+        for i in rows:
+            sums[i] = sums.get(i, 0.0) + _tree_prob(tree, X[i])
+            counts[i] = counts.get(i, 0) + 1
+    oob_acc = sum(1 for i in sums if (sums[i] / counts[i] >= 0.5) == (y[i] == 1)) / len(sums)
+    cv = []
+    for k in range(5):
+        fold = tr[k * 200:(k + 1) * 200]
+        lo, hi = t0[fold[0]], t0[fold[-1]] + h
+        train = [i for i in tr if t0[i] + h < lo or t0[i] > hi]
+        ftrees, _ = fit_forest(train, 40, 100 + k)
+        hits = sum(1 for i in fold
+                   if (sum(_tree_prob(t, X[i]) for t in ftrees) / len(ftrees) >= 0.5) == (y[i] == 1))
+        cv.append(round(hits / len(fold), 6))
+    members = [[round(_tree_prob(t, X[i]), 6) for i in te] for t in trees]
+    return {"plan": {"samples": {"uniqueness": round(sum(uniq) / len(uniq), 6), "n_observations": n_train}},
+            "diagnose": {"kind": "probability", "members": members, "y": [y[i] for i in te],
+                         "oob_score": round(oob_acc, 6), "cv_scores": cv}}
+
+
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else ""
     makers = {"pbo": pbo_example, "costs": costs_example, "robustness": robustness_example,
               "beta": beta_example, "audit": audit_example, "rc": reality_check_example,
               "lw": sharpe_difference_example, "live": live_example, "decay": decay_example,
               "bars": bars_example, "series": series_example, "sampling": sampling_example,
-              "labeling": labeling_example, "fracdiff": fracdiff_example}
+              "labeling": labeling_example, "fracdiff": fracdiff_example,
+              "ensemble": ensemble_example}
     if which == "trades":
         sys.stdout.write(trades_csv() + "\n")
         sys.exit(0)

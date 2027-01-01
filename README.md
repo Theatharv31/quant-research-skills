@@ -30,6 +30,7 @@ The skills follow a research workflow. **Data analysis** structures raw data int
 | [`bar-sampling-methods`](skills/bar-sampling-methods/SKILL.md) | Which bars should a model learn from? (Linspace and uniform downsampling; symmetric CUSUM filter with fixed or volatility-scaled threshold) | `sampling.py` |
 | [`labeling-methods`](skills/labeling-methods/SKILL.md) | What should the model learn at each event? (Fixed horizon with constant or volatility-scaled threshold; triple barrier; learning side and size; meta-labeling and the quantamental way; trend scanning; dropping rare labels; precision, recall, F1, calibration and bet size of a meta-model) | `labels.py` |
 | [`stationary-features`](skills/stationary-features/SKILL.md) | How little must a feature be differenced to be stationary, and how much memory survives? (Fractional differentiation: fixed-width window FFD and expanding window; minimum d by ADF, with a KPSS cross-check; correlation kept, data lost to the window, weight sum; d chosen on training data only) | `fracdiff.py` |
+| [`ensemble-methods`](skills/ensemble-methods/SKILL.md) | Is the model's error bias, variance or noise, will an ensemble reduce it, and is its score real? (Bias, variance or noise against a constant forecast; bagging variance σ²(ρ + (1 − ρ)/N), majority-vote accuracy, max_samples from label uniqueness; members' spread, ambiguity and Breiman's strength from held-out predictions; out-of-bag vs. purged CV) | `ensemble.py` |
 
 ### Validation: from idea to live trading
 
@@ -67,6 +68,7 @@ The skills follow a research workflow. **Data analysis** structures raw data int
 15. [Learn from the bars where something happened](use-cases/15-bar-sampling-methods.md): a CUSUM filter finds all eight planted moves, with 25% of its events inside them against 5.3% for evenly spaced sampling.
 16. [What should the model learn at each call?](use-cases/16-labeling-methods.md): a constant 2% threshold labels 90% of calm-regime calls as 0, triple-barrier labels match the planted direction 98% and 93% of the time, one analyst's calls are below break-even (hit rate 0.32, interval 0.22–0.45) while the other's are not yet distinguishable from it, and a meta-model raises precision but not F1.
 17. [How little differencing does a price feature need?](use-cases/17-stationary-features.md): with the book's test settings the minimum d is 0.32 and keeps a 0.989 correlation with log prices, but the series has a unit root by construction; d* moves from 0.26 to 0.82 with the threshold and lag choice, and no d up to 1 passes both ADF and KPSS.
+18. [A random forest that scores 64% on a target with nothing to find](use-cases/18-ensemble-methods.md): 40 bagged trees on overlapping labels of a random walk reach 64.5% out-of-bag accuracy; purged CV gives 50.2% and later labels 49.0%. Averaging cut the Brier score from 0.295 to 0.257, still worse than a constant forecast.
 
 All example data is synthetic and lives in [`examples/`](examples/). The large inputs are produced by the seeded generator [`examples/generate.py`](examples/generate.py).
 
@@ -74,7 +76,7 @@ All example data is synthetic and lives in [`examples/`](examples/). The large i
 
 Requires [Claude Code](https://code.claude.com/docs/en/overview) and Python 3.10+ (standard library only).
 
-**As a plugin** (all 17 skills, updated with the repo). In Claude Code:
+**As a plugin** (all 18 skills, updated with the repo). In Claude Code:
 
 ```text
 /plugin marketplace add Theatharv31/quant-research-skills
@@ -113,7 +115,7 @@ python3 -I skills/selection-bias-check/scripts/selection.py < examples/selection
 - **Refuse rather than guess.** Ambiguous timestamps, unstated boundary rules and missing data raise an error or produce `unknown`.
 - **Exact arithmetic where it matters.** Timestamps are handled as integer nanoseconds, never floats.
 - **No hidden randomness.** Every helper is deterministic. PBO enumerates all splits instead of sampling them. The two places that draw random numbers (the Reality Check and Romano-Wolf bootstrap, and uniform downsampling) require an explicit seed, and the bootstrap reports its Monte Carlo error.
-- **Every number is tested.** 182 unit tests check the helpers against values worked out by hand from the published formulas, or computed by the reference implementation (statsmodels, for the stationarity tests). See [`tests/`](tests/).
+- **Every number is tested.** 202 unit tests check the helpers against values worked out by hand from the published formulas, or computed by the reference implementation (statsmodels, for the stationarity tests). See [`tests/`](tests/).
 
 See [`docs/methodology.md`](docs/methodology.md) for the reasoning behind each check and the formulas used, and [`docs/reading-map.md`](docs/reading-map.md) for the books and papers behind each skill.
 
