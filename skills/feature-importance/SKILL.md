@@ -9,7 +9,7 @@ description: Decides which features a financial ML model really uses, following 
 
 The book's rule: "Backtesting is not a research tool. Feature importance is." (Snippet 8.1). Rerunning backtests until one looks good finds false strategies; studying which features matter, and whether that holds across instruments and periods, is research (8.1–8.2).
 
-**Where it sits:** after labels (`labeling-methods`), stationary features (`stationary-features`), a model choice (`ensemble-methods`) and purged cross-validation (`purged-cross-validation`, ch. 7). Before hyper-parameter tuning (ch. 9) and any backtest (`selection-bias-check`).
+**Where it sits:** after labels (`labeling-methods`), stationary features (`stationary-features`), a model choice (`ensemble-methods`) and purged cross-validation (`purged-cross-validation`, ch. 7). Before hyper-parameter tuning (`hyperparameter-tuning`, ch. 9) and any backtest (`selection-bias-check`).
 
 **Terms used here:**
 - **Substitution effect:** a feature's estimated importance drops because related features carry the same information. The ML version of multicollinearity (8.3).

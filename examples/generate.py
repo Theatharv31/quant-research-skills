@@ -19,6 +19,7 @@
     python3 -I examples/generate.py ensemble > examples/ensemble-methods.json
     python3 -I examples/generate.py purged_cv > examples/purged-cross-validation.json
     python3 -I examples/generate.py importance > examples/feature-importance.json
+    python3 -I examples/generate.py tuning > examples/hyperparameter-tuning.json
 
 Standard library only, fixed seeds. The committed JSON files are the reference
 inputs; this script documents how they were made. The data is synthetic and
@@ -702,6 +703,48 @@ def feature_importance_example() -> dict:
             "clusters": {"min_abs_corr": 0.7}}
 
 
+def tuning_example() -> dict:
+    """1,200 independent observations, six features, all N(0, 1). The label is the
+    sign of a return: 1 if 0.8 * x1 - 0.6 * x2 + 0.5 * x1 * x3 + N(0, 1) > 0; the
+    return's size is exponential with mean 1 and is the observation's weight (as in
+    AFML ch. 4, weights from absolute returns). x4..x6 are noise. The data is synthetic.
+    Five configurations of 15 bagged trees (one random feature per split), from
+    shallow to fully grown; out-of-fold probabilities from 5 contiguous folds (no
+    label overlap, so no purging is needed)."""
+    rng = random.Random(20270104)
+    n = 1200
+    X, y, w = [], [], []
+    for _ in range(n):
+        x = [rng.gauss(0.0, 1.0) for _ in range(6)]
+        up = 0.8 * x[0] - 0.6 * x[1] + 0.5 * x[0] * x[2] + rng.gauss(0.0, 1.0) > 0
+        X.append([round(v, 6) for v in x])
+        y.append(1 if up else 0)
+        w.append(round(rng.expovariate(1.0), 6))
+    grid = [("depth=2, leaf=50", 2, 50), ("depth=4, leaf=20", 4, 20), ("depth=6, leaf=5", 6, 5),
+            ("depth=10, leaf=2", 10, 2), ("depth=16, leaf=1", 16, 1)]
+    folds = [k * n // 5 for k in range(6)]
+    fold_of = [min(i * 5 // n, 4) for i in range(n)]
+    configs = []
+    for ci, (name, depth, leaf) in enumerate(grid):
+        p = [0.0] * n
+        for k in range(5):
+            te = range(folds[k], folds[k + 1])
+            tr = [i for i in range(n) if i < folds[k] or i >= folds[k + 1]]
+            r = random.Random(1000 * ci + k)
+            trees = [_tree_fit(X, y, [tr[r.randrange(len(tr))] for _ in range(len(tr))], r, depth, leaf, 1)
+                     for _ in range(15)]
+            for i in te:
+                p[i] = round(sum(_tree_prob(t, X[i]) for t in trees) / len(trees), 6)
+        configs.append({"name": name, "params": {"max_depth": depth, "min_samples_leaf": leaf,
+                                                 "n_estimators": 15, "max_features": 1}, "p": p})
+    return {"scores": {"labels": y, "folds": fold_of, "weights": w, "bets": "probability",
+                       "configs": configs},
+            "sample": {"space": {"max_depth": {"int_uniform": [2, 16]},
+                                 "min_samples_leaf": {"int_log_uniform": [1, 200]},
+                                 "max_features": {"choice": [1, "sqrt", None]}},
+                       "n": 20, "seed": 7, "folds": 5}}
+
+
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else ""
     makers = {"pbo": pbo_example, "costs": costs_example, "robustness": robustness_example,
@@ -710,7 +753,8 @@ if __name__ == "__main__":
               "bars": bars_example, "series": series_example, "sampling": sampling_example,
               "labeling": labeling_example, "fracdiff": fracdiff_example,
               "ensemble": ensemble_example, "purged_cv": purged_cv_example,
-              "importance": feature_importance_example}
+              "importance": feature_importance_example,
+              "tuning": tuning_example}
     if which == "trades":
         sys.stdout.write(trades_csv() + "\n")
         sys.exit(0)

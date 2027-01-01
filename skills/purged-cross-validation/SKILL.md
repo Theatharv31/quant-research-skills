@@ -13,7 +13,7 @@ Cross-validation (CV) estimates how a model does on data it was not fitted on. I
 
 The book is blunt: "Overfitting will take place, and CV will not be able to detect it. In fact, CV will contribute to overfitting through hyper-parameter tuning" (7.1).
 
-**Where it sits:** after labels and sample weights (`labeling-methods`, AFML ch. 3–4) and features (`stationary-features`, ch. 5). Every later step scores models with it: ensembles (`ensemble-methods`, ch. 6), feature importance (`feature-importance`, ch. 8), hyper-parameter tuning (ch. 9), backtesting (ch. 12). Whether each input was known at decision time is a separate check (`point-in-time-audit`).
+**Where it sits:** after labels and sample weights (`labeling-methods`, AFML ch. 3–4) and features (`stationary-features`, ch. 5). Every later step scores models with it: ensembles (`ensemble-methods`, ch. 6), feature importance (`feature-importance`, ch. 8), hyper-parameter tuning (`hyperparameter-tuning`, ch. 9), backtesting (ch. 12). Whether each input was known at decision time is a separate check (`point-in-time-audit`).
 
 **Terms used here:**
 - **Label span:** the interval [t₀, t₁] a label depends on, e.g. from the event to the first barrier touch.
@@ -40,7 +40,7 @@ The book lists two remedies, and they combine:
 | Purpose | Scheme | Why |
 |---|---|---|
 | Model development: compare models, features, labels; ensembles; feature importance (ch. 8) | **Purged k-fold with embargo** (7.4) | Each fold trains on most of the data; overlap removed |
-| Hyper-parameter tuning (ch. 9) | **Purged k-fold inside the search** (e.g. `GridSearchCV(cv=...)` with purged splits), then an outer evaluation the search never saw (nested CV: Varma & Simon, 2006; Cawley & Talbot, 2010) | Tuning on leaky folds selects the parameters that leak best (7.1) |
+| Hyper-parameter tuning (`hyperparameter-tuning`, ch. 9) | **Purged k-fold inside the search** (e.g. `GridSearchCV(cv=...)` with purged splits), then an outer evaluation the search never saw (nested CV: Varma & Simon, 2006; Cawley & Talbot, 2010) | Tuning on leaky folds selects the parameters that leak best (7.1) |
 | A historical simulation you can reconcile with paper trading | **Walk-forward**, purged, no embargo needed (12.2) | Only the past is used; one path, the real one |
 | A backtest that should not depend on one historical path | **CPCV** (12.4) | Many paths, so a distribution of the Sharpe ratio, not one number |
 | "How would the strategy do in a period like X?" | **CV with X as the test fold** (12.3) | A scenario, not a history; train on everything else, purged and embargoed |

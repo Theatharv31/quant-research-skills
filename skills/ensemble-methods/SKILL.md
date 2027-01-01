@@ -9,7 +9,7 @@ description: Decides whether and how to ensemble a model, following AFML ch. 6 -
 
 An ensemble combines many learners of the same algorithm into one that performs better than any of them. Ensembles help reduce bias and/or variance (López de Prado, 2018, section 6.2). They cannot reduce noise. In finance, overfitting "is often a greater concern than underfitting" because of the low signal-to-noise ratio (6.6). Overlapping labels also inflate the out-of-bag score used to judge an ensemble (6.3.3).
 
-**Where it sits:** after labels and sample weights (`labeling-methods`, AFML ch. 3–4) and stationary features (`stationary-features`, ch. 5); before feature importance (`feature-importance`, ch. 8), hyper-parameter tuning (ch. 9) and the backtest (`selection-bias-check`). Every score here comes from purged cross-validation (ch. 7; `purged-cross-validation`).
+**Where it sits:** after labels and sample weights (`labeling-methods`, AFML ch. 3–4) and stationary features (`stationary-features`, ch. 5); before feature importance (`feature-importance`, ch. 8), hyper-parameter tuning (`hyperparameter-tuning`, ch. 9) and the backtest (`selection-bias-check`). Every score here comes from purged cross-validation (ch. 7; `purged-cross-validation`).
 
 **Terms used here:**
 - **Member:** one fitted learner in the ensemble (a tree, an estimator).

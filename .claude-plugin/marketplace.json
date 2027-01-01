@@ -10,7 +10,7 @@
   "plugins": [
     {
       "name": "quant-research",
-      "description": "20 skills for quant research: build bars and series from raw market data, label events (triple barrier, meta-labeling), make features stationary (fractional differentiation), choose and check ensembles (bagging, random forests, boosting), cross-validate without leakage (purged k-fold, embargo, CPCV), find which features matter (MDI, MDA, SFI, orthogonal features), and check backtests for look-ahead, selection bias, costs and other errors",
+      "description": "21 skills for quant research: build bars and series from raw market data, label events (triple barrier, meta-labeling), make features stationary (fractional differentiation), choose and check ensembles (bagging, random forests, boosting), cross-validate without leakage (purged k-fold, embargo, CPCV), find which features matter (MDI, MDA, SFI, orthogonal features), tune hyper-parameters with the right score (log loss vs accuracy, nested CV), and check backtests for look-ahead, selection bias, costs and other errors",
       "source": "./",
       "strict": false,
       "skills": [
@@ -21,6 +21,7 @@
         "./skills/edge-attribution",
         "./skills/ensemble-methods",
         "./skills/feature-importance",
+        "./skills/hyperparameter-tuning",
         "./skills/labeling-methods",
         "./skills/live-vs-backtest",
         "./skills/multi-product-series",
