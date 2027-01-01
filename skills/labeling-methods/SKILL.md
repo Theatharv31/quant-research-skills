@@ -182,7 +182,7 @@ The full input schema is in the docstring of `scripts/labels.py`. Inputs:
 These come from the book and are not computed here:
 - **Sample weights:** uniqueness, return attribution, time decay, class weights.
 - **The sequential bootstrap:** both in ch. 4.
-- **Averaging active bets and discretising sizes:** ch. 10.
+- **Averaging active bets and discretising sizes:** ch. 10, in `bet-sizing`.
 - **Purged and embargoed cross-validation:** ch. 7, and `purged-cross-validation`.
 
 The book notes that return-attribution weights don't work with a neutral (0) class. That is a reason to think twice about `vertical_label: "zero"`.

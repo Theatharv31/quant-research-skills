@@ -20,6 +20,7 @@
     python3 -I examples/generate.py purged_cv > examples/purged-cross-validation.json
     python3 -I examples/generate.py importance > examples/feature-importance.json
     python3 -I examples/generate.py tuning > examples/hyperparameter-tuning.json
+    python3 -I examples/generate.py bet_sizing > examples/bet-sizing.json
 
 Standard library only, fixed seeds. The committed JSON files are the reference
 inputs; this script documents how they were made. The data is synthetic and
@@ -27,6 +28,7 @@ describes no real strategy or market.
 """
 
 import json
+import math
 import random
 import sys
 
@@ -745,6 +747,34 @@ def tuning_example() -> dict:
                        "n": 20, "seed": 7, "folds": 5}}
 
 
+def bet_sizing_example() -> dict:
+    """A primary model issues 240 long or short signals over 3,000 bars; each has a
+    holding period of 5 to 40 bars (t0 to t1, the first barrier touched). A
+    meta-labelling model gives each signal a probability of being right, in [0.5, 0.95].
+    The data is synthetic. Sections: sizes from the probabilities (meta-labelling, with
+    the primary side) and Kelly for comparison; the same sizes averaged over the bets
+    still active and discretised in steps of 0.1; sizes from concurrency alone (budget
+    and mixture); and the book's dynamic-position example (AFML Snippet 10.4), short side."""
+    rng = random.Random(20270105)
+    t0s = sorted(rng.sample(range(0, 2950), 240))
+    bets, p, side = [], [], []
+    for t0 in t0s:
+        t1 = t0 + rng.randint(5, 40)
+        s = 1 if rng.random() < 0.55 else -1
+        prob = round(0.5 + 0.45 * rng.random() ** 1.8, 4)
+        bets.append((t0, t1, s))
+        p.append(prob)
+        side.append(s)
+    z = [(q - 0.5) / (q * (1 - q)) ** 0.5 for q in p]
+    size = [round(s_ * (2 * (0.5 * (1 + math.erf(v / 2 ** 0.5))) - 1), 6) for s_, v in zip(side, z)]
+    return {"probability": {"p": p, "pred": [1] * len(p), "side": side,
+                            "kelly": {"payoff_ratio": 1.0, "fraction": 0.5}},
+            "active": {"bets": [{"t0": a, "t1": b, "size": m} for (a, b, _), m in zip(bets, size)], "step": 0.1},
+            "concurrency": {"bets": [{"t0": a, "t1": b, "side": s_} for a, b, s_ in bets]},
+            "dynamic": {"forecast": 85, "price": 100, "max_position": 100, "position": 0,
+                        "calibration": {"divergence": 10, "size": 0.95}}}
+
+
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else ""
     makers = {"pbo": pbo_example, "costs": costs_example, "robustness": robustness_example,
@@ -754,7 +784,8 @@ if __name__ == "__main__":
               "labeling": labeling_example, "fracdiff": fracdiff_example,
               "ensemble": ensemble_example, "purged_cv": purged_cv_example,
               "importance": feature_importance_example,
-              "tuning": tuning_example}
+              "tuning": tuning_example,
+              "bet_sizing": bet_sizing_example}
     if which == "trades":
         sys.stdout.write(trades_csv() + "\n")
         sys.exit(0)

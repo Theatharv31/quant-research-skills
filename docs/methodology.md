@@ -17,6 +17,7 @@ An assistant working on a backtest rarely gets the arithmetic wrong. The errors 
 | Wrong validation | Shuffled or plain k-fold on labels that overlap in time, so training rows share information with the test rows and the score rises with the number of folds | `purged-cross-validation` |
 | Wrong features | A feature is kept because its in-sample MDI is high, or dropped because it is useless alone or shares its information with a correlated feature | `feature-importance` |
 | Wrong tuning | Hyper-parameters chosen by accuracy when positions are sized by probability, on leaky folds, or reported at the search's best CV score | `hyperparameter-tuning` |
+| Wrong sizing | Full-size bets from uncalibrated probabilities, positions that churn with every new forecast, or limit prices from code that is wrong for sells | `bet-sizing` |
 | Wrong clock | A feature uses a bar, print or revision that wasn't published yet | `point-in-time-audit` |
 | Wrong denominator | The best of many variants is reported as if it were the only one | `selection-bias-check` |
 | Wrong benchmark | Market direction is read as skill; long vs short conclusions reflect the regime | `edge-attribution` |
@@ -170,6 +171,17 @@ Follows López de Prado (2018), ch. 9. Checked against scikit-learn's `log_loss`
 - **Confident misses:** observations whose most likely class is wrong with probability ≥ `confident`; their share of weight and of the total weighted log loss.
 - **Sampler:** Python's `random.Random(seed)`; log-uniform exp(U(ln a, ln b)); `int_log_uniform` the floor of a log-uniform draw on [a, b + 1).
 - **Nested:** optimism = outer − inner best (lower-is-better scores), mean and sd/√(outer folds).
+
+### Bet sizing (`bet_size.py`)
+
+Follows López de Prado (2018), ch. 10. Checked against scipy's normal CDF, the book's pandas `mpAvgActiveSignals` and `discreteSignal` on random bets, a pandas count of concurrent bets, scikit-learn's `GaussianMixture` (log-likelihood), and Snippet 10.4 for new long positions (18,556 comparisons, 0 mismatches).
+
+- **Size from probability:** z = (p − 1/K)/√(p(1 − p)), m = pred · (2Φ(z) − 1) · side, Φ from `math.erf`; p = 1 gives 1.
+- **Kelly** (for comparison): max(0, p − (1 − p)/b) times the fraction; at b = 1, 2p − 1.
+- **Averaging:** at each start or end time, the mean size of the bets with t0 ≤ t and (t < t1 or t1 open), else 0; computed by a sweep over sorted starts and ends.
+- **Discretisation:** Python's `round` (halves to even, as numpy/pandas), capped to [−1, 1].
+- **Concurrency:** long and short counts by the same rule; budget c_l / max c_l − c_s / max c_s; mixture by EM from 10 deterministic starts (quantile pairs, two spreads), best log-likelihood kept, variances floored at 10⁻⁴ of the sample variance.
+- **Dynamic:** w = x²(m⁻² − 1); target int(m Q) (truncation toward 0); limit price = mean of f − m_j √(w/(1 − m_j²)) over the units j traded, m_j = j/Q, signed, from the current position (exclusive) to the target (inclusive). Power function: m = sgn(x) min(|x|/s, 1)^w, w = ln m* / ln(x*/s), inverse f − sgn(m) s |m|^(1/w).
 
 ### Multiple testing (`selection.py`)
 
@@ -388,6 +400,10 @@ When a market's interval changes, `funding_schedule` splits time into segments [
 - G. C. Cawley, N. L. C. Talbot (2010). On Over-fitting in Model Selection and Subsequent Selection Bias in Performance Evaluation. *Journal of Machine Learning Research*, 11.
 - T. Gneiting, A. E. Raftery (2007). Strictly Proper Scoring Rules, Prediction, and Estimation. *Journal of the American Statistical Association*, 102(477).
 - T. Hastie, R. Tibshirani, J. Friedman (2009). *The Elements of Statistical Learning*, 2nd ed. Springer, section 7.10.
+- M. López de Prado, M. Foreman (2014). A Mixture of Gaussians Approach to Mathematical Portfolio Oversight: The EF3M Algorithm. *Quantitative Finance*, 14(5).
+- J. L. Kelly (1956). A New Interpretation of Information Rate. *Bell System Technical Journal*, 35(4).
+- E. O. Thorp (2006). The Kelly Criterion in Blackjack, Sports Betting, and the Stock Market. *Handbook of Asset and Liability Management*, vol. 1, Elsevier.
+- A. P. Dempster, N. M. Laird, D. B. Rubin (1977). Maximum Likelihood from Incomplete Data via the EM Algorithm. *Journal of the Royal Statistical Society, Series B*, 39(1).
 - L. Breiman (2001). Random Forests. *Machine Learning*, 45(1).
 - A. Krogh, J. Vedelsby (1995). Neural Network Ensembles, Cross Validation, and Active Learning. *Advances in Neural Information Processing Systems*, 7.
 - D. A. Dickey, W. A. Fuller (1979). Distribution of the Estimators for Autoregressive Time Series with a Unit Root. *Journal of the American Statistical Association*, 74(366).

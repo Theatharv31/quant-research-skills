@@ -9,7 +9,7 @@ description: Tunes hyper-parameters of financial machine learning models without
 
 The book's warning: "When this is not done properly, the algorithm is likely to overfit, and live performance will disappoint" (9.1). Tuning is a search, and a search over noisy CV scores finds noise unless three things are right: the folds don't leak (ch. 7), the score matches the trading decision (9.4), and the winner's score is not taken at face value (ch. 9 does not cover this; section 5).
 
-**Where it sits:** after labels and sample weights (`labeling-methods`, AFML ch. 3–4), features (`stationary-features`), a model family (`ensemble-methods`), purged CV (`purged-cross-validation`, ch. 7) and feature importance (`feature-importance`, ch. 8). Before bet sizing (ch. 10) and backtests; every configuration tried is a trial for `selection-bias-check`.
+**Where it sits:** after labels and sample weights (`labeling-methods`, AFML ch. 3–4), features (`stationary-features`), a model family (`ensemble-methods`), purged CV (`purged-cross-validation`, ch. 7) and feature importance (`feature-importance`, ch. 8). Before bet sizing (`bet-sizing`, ch. 10) and backtests; every configuration tried is a trial for `selection-bias-check`.
 
 **Terms used here:**
 - **Hyper-parameter:** a setting chosen before fitting (tree depth, leaf size, C, learning rate), not learned from the data.

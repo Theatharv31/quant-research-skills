@@ -47,7 +47,8 @@ jobs:
                    ensemble-methods:ensemble:ensemble-methods \
                    purged-cross-validation:purged_cv:purged-cross-validation \
                    feature-importance:importance:feature-importance \
-                   hyperparameter-tuning:tuning:hyperparameter-tuning; do
+                   hyperparameter-tuning:tuning:hyperparameter-tuning \
+                   bet-sizing:bet_size:bet-sizing; do
             IFS=: read -r skill script example <<< "$s"
             python -I "skills/$skill/scripts/$script.py" < "examples/$example.json" > /dev/null
           done
@@ -72,6 +73,7 @@ jobs:
           python -I examples/generate.py purged_cv | cmp - examples/purged-cross-validation.json
           python -I examples/generate.py importance | cmp - examples/feature-importance.json
           python -I examples/generate.py tuning | cmp - examples/hyperparameter-tuning.json
+          python -I examples/generate.py bet_sizing | cmp - examples/bet-sizing.json
       - name: Plugin manifest lists every skill
         run: |
           python -I - <<'PY'
