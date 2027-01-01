@@ -10,7 +10,7 @@
   "plugins": [
     {
       "name": "quant-research",
-      "description": "22 skills for quant research: build bars and series from raw market data, label events (triple barrier, meta-labeling), make features stationary (fractional differentiation), choose and check ensembles (bagging, random forests, boosting), cross-validate without leakage (purged k-fold, embargo, CPCV), find which features matter (MDI, MDA, SFI, orthogonal features), tune hyper-parameters with the right score (log loss vs accuracy, nested CV), size bets (probabilities, Kelly, averaging, limit prices), and check backtests for look-ahead, selection bias, costs and other errors",
+      "description": "23 skills for quant research: build bars and series from raw market data, label events (triple barrier, meta-labeling), make features stationary (fractional differentiation), choose and check ensembles (bagging, random forests, boosting), cross-validate without leakage (purged k-fold, embargo, CPCV), find which features matter (MDI, MDA, SFI, orthogonal features), tune hyper-parameters with the right score (log loss vs accuracy, nested CV), size bets (probabilities, Kelly, averaging, limit prices), review a backtest for the usual pitfalls, and check backtests for look-ahead, selection bias, costs and other errors",
       "source": "./",
       "strict": false,
       "skills": [
@@ -23,6 +23,7 @@
         "./skills/feature-importance",
         "./skills/hyperparameter-tuning",
         "./skills/bet-sizing",
+        "./skills/backtest-pitfalls",
         "./skills/labeling-methods",
         "./skills/live-vs-backtest",
         "./skills/multi-product-series",

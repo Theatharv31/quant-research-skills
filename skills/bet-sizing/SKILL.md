@@ -9,7 +9,7 @@ description: Turns forecasts into position sizes, following AFML ch. 10 - strate
 
 The book's warning: "Your ML algorithm can achieve high accuracy, but if you do not size your bets properly, your investment strategy will inevitably lose money" (10.1). Its example: two strategies make the same correct forecast, but one adds when the price first moves against it and the other is forced to cut; the first makes 0.5, the second loses 0.125. Sizing decides how a correct forecast turns into PnL.
 
-**Where it sits:** after the labels and meta-labels (`labeling-methods`, AFML ch. 3), a model (`ensemble-methods`), and tuning with a probability-aware score (`hyperparameter-tuning`, ch. 9). Before the backtest: sizes drive turnover and costs (`cost-and-turnover`) and every sizing rule tried is a trial (`selection-bias-check`).
+**Where it sits:** after the labels and meta-labels (`labeling-methods`, AFML ch. 3), a model (`ensemble-methods`), and tuning with a probability-aware score (`hyperparameter-tuning`, ch. 9). Before the backtest: sizes drive turnover and costs (`cost-and-turnover`) and every sizing rule tried is a trial (`selection-bias-check`); then review the backtest (`backtest-pitfalls`, ch. 11).
 
 **Terms used here:**
 - **Bet size m:** the position as a share of the maximum, in [−1, 1]; the sign is the side.

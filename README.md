@@ -35,6 +35,7 @@ The skills follow a research workflow. **Data analysis** structures raw data int
 | [`feature-importance`](skills/feature-importance/SKILL.md) | Which features carry the model's out-of-sample skill, and which only look important? (MDI, MDA and SFI read together; substitutes and joint effects; random probes as the bar; orthogonal features by PCA with the weighted Kendall's tau check; correlation groups for clustered importance) | `importance.py` |
 | [`hyperparameter-tuning`](skills/hyperparameter-tuning/SKILL.md) | Which hyper-parameters, judged by a score that matches how the model trades, and how good is the tuned model really? (grid and random search inside purged CV; log-uniform sampling; log loss vs accuracy vs F1 by bet sizing, with sample weights and a base-rate bar; the upward bias of the best CV score and nested CV) | `tuning.py` |
 | [`bet-sizing`](skills/bet-sizing/SKILL.md) | How large should each position be, and how should it change as forecasts arrive and prices move? (sizes from probabilities, AFML's 2Φ(z) − 1 vs Kelly and fractional Kelly; calibration first; averaging active bets; discretisation; concurrency sizing by budget or mixture; dynamic positions with limit prices) | `bet_size.py` |
+| [`backtest-pitfalls`](skills/backtest-pitfalls/SKILL.md) | Before anyone trusts this backtest, what could make it wrong, and which of those have been checked? (the seven sins and other errors of AFML ch. 11; backtesting is not a research tool; the six recommendations; a trial log with the best Sharpe ratio expected from N tries with no skill; PnL carried by a few periods or one instrument) | `pitfalls.py` |
 
 ### Validation: from idea to live trading
 
@@ -77,6 +78,7 @@ The skills follow a research workflow. **Data analysis** structures raw data int
 20. [Two features that look useless alone, and a random column that passes](use-cases/20-feature-importance.md): a feature pair with no effect alone (single-feature accuracy 0.48–0.51) lowers accuracy by 1.3–1.5 points when permuted, a random probe passes the 2-standard-error rule, and two near-copies split MDI 0.37 / 0.30.
 21. [Accuracy and log loss pick different trees](use-cases/21-hyperparameter-tuning.md): with positions sized by probability, accuracy prefers depth 6 by 0.2 points while log loss prefers depth 10 by more than two standard errors, and fully grown trees lose a fifth of their log loss to confident misses.
 22. [From meta-label probabilities to positions, and a limit price the book gets wrong](use-cases/22-bet-sizing.md): 240 signals sized by probability, averaging that cuts traded size by 39% but not the number of trades, and a short order whose limit price the book's Snippet 10.4 puts at −80.86 instead of 87.63.
+23. [The best of 48 backtests, ten good days, and eight open problems](use-cases/23-backtest-pitfalls.md): a rule kept after 48 variants, 32 made after seeing results; its Sharpe ratio is below the best expected from 48 useless variants, its Deflated Sharpe Ratio is 0.23, and 13 of 1,260 days carry its profit.
 
 All example data is synthetic and lives in [`examples/`](examples/). The large inputs are produced by the seeded generator [`examples/generate.py`](examples/generate.py).
 
@@ -84,7 +86,7 @@ All example data is synthetic and lives in [`examples/`](examples/). The large i
 
 Requires [Claude Code](https://code.claude.com/docs/en/overview) and Python 3.10+ (standard library only).
 
-**As a plugin** (all 22 skills, updated with the repo). In Claude Code:
+**As a plugin** (all 23 skills, updated with the repo). In Claude Code:
 
 ```text
 /plugin marketplace add Theatharv31/quant-research-skills
@@ -123,7 +125,7 @@ python3 -I skills/selection-bias-check/scripts/selection.py < examples/selection
 - **Refuse rather than guess.** Ambiguous timestamps, unstated boundary rules and missing data raise an error or produce `unknown`.
 - **Exact arithmetic where it matters.** Timestamps are handled as integer nanoseconds, never floats.
 - **No hidden randomness.** Every helper is deterministic. PBO enumerates all splits instead of sampling them. The two places that draw random numbers (the Reality Check and Romano-Wolf bootstrap, and uniform downsampling) require an explicit seed, and the bootstrap reports its Monte Carlo error.
-- **Every number is tested.** 266 unit tests check the helpers against values worked out by hand from the published formulas, or computed by the reference implementation (statsmodels, for the stationarity tests). See [`tests/`](tests/).
+- **Every number is tested.** 277 unit tests check the helpers against values worked out by hand from the published formulas, or computed by the reference implementation (statsmodels, for the stationarity tests). See [`tests/`](tests/).
 
 See [`docs/methodology.md`](docs/methodology.md) for the reasoning behind each check and the formulas used, and [`docs/reading-map.md`](docs/reading-map.md) for the books and papers behind each skill.
 

@@ -21,6 +21,7 @@
     python3 -I examples/generate.py importance > examples/feature-importance.json
     python3 -I examples/generate.py tuning > examples/hyperparameter-tuning.json
     python3 -I examples/generate.py bet_sizing > examples/bet-sizing.json
+    python3 -I examples/generate.py pitfalls > examples/backtest-pitfalls.json
 
 Standard library only, fixed seeds. The committed JSON files are the reference
 inputs; this script documents how they were made. The data is synthetic and
@@ -775,6 +776,57 @@ def bet_sizing_example() -> dict:
                         "calibration": {"divergence": 10, "size": 0.95}}}
 
 
+def backtest_pitfalls_example() -> dict:
+    """A researcher ran 48 backtests of a trend rule over 5 years of daily returns
+    (1,260 days) on 12 instruments, changing the rule after most of them, and kept the
+    best one. The data is synthetic: every variant is noise, and the kept one is the best
+    only because of a few large up days (5% each, added until its Sharpe ratio beats
+    all the others). Sections: the review answers, the trial log (Sharpe ratios
+    per day), and the selected variant's daily returns, overall and by instrument."""
+    rng = random.Random(20270111)
+    n_days = 1260
+    insts = [f"I{k:02d}" for k in range(1, 13)]
+    log = []
+    for k in range(48):
+        log.append({"id": f"v{k + 1:02d}", "sharpe": round(rng.gauss(0.0, 1 / math.sqrt(n_days)), 6),
+                    "n_obs": n_days, "after_result": k > 0 and rng.random() < 0.7,
+                    "instrument": insts[k % 12]})
+    sel = log[30]
+    target = max(e["sharpe"] for e in log if e is not sel) + 0.002
+    rets = [rng.gauss(0.0, 0.01) for _ in range(n_days)]
+    days = rng.sample(range(n_days), 60)
+
+    def sharpe(xs):
+        mu = sum(xs) / len(xs)
+        return mu / math.sqrt(sum((x - mu) ** 2 for x in xs) / (len(xs) - 1))
+
+    while sharpe([round(x, 6) for x in rets]) <= target:
+        rets[days.pop()] += 0.05
+    rets = [round(x, 6) for x in rets]
+    m = sum(rets) / n_days
+    m2 = sum((x - m) ** 2 for x in rets) / n_days
+    m3 = sum((x - m) ** 3 for x in rets) / n_days
+    m4 = sum((x - m) ** 4 for x in rets) / n_days
+    sd = math.sqrt(sum((x - m) ** 2 for x in rets) / (n_days - 1))
+    sel.update({"sharpe": round(m / sd, 6), "skew": round(m3 / m2 ** 1.5, 4),
+                "kurtosis": round(m4 / m2 ** 2, 4)})
+    by_inst = {i: [round(rng.gauss(0.0, 0.01), 6) for _ in range(n_days)] for i in insts}
+    by_inst[sel["instrument"]] = rets
+    answers = {"universe_point_in_time": True, "data_timestamped_when_public": True,
+               "executable_prices": None, "hypothesis_before_backtest": False,
+               "mechanism_not_just_correlation": None, "test_data_untouched": True,
+               "costs_modelled": True, "pnl_not_from_few_outliers": None,
+               "shorting_costs_modelled": None, "funding_costs_modelled": False,
+               "standard_performance_metrics": True, "risk_metrics_reported": False,
+               "period_representative": None, "universe_wide_model": False,
+               "bagging_checked": None, "research_done_before_backtest": False,
+               "all_trials_recorded": True, "scenarios_tested": False,
+               "no_changes_after_backtest": False, "selected_by_pbo_not_single_path": False}
+    return {"review": {"answers": answers},
+            "trials": {"log": log, "selected": sel["id"]},
+            "pnl": {"returns": rets, "by_instrument": by_inst}}
+
+
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else ""
     makers = {"pbo": pbo_example, "costs": costs_example, "robustness": robustness_example,
@@ -785,7 +837,8 @@ if __name__ == "__main__":
               "ensemble": ensemble_example, "purged_cv": purged_cv_example,
               "importance": feature_importance_example,
               "tuning": tuning_example,
-              "bet_sizing": bet_sizing_example}
+              "bet_sizing": bet_sizing_example,
+              "pitfalls": backtest_pitfalls_example}
     if which == "trades":
         sys.stdout.write(trades_csv() + "\n")
         sys.exit(0)

@@ -18,6 +18,7 @@ An assistant working on a backtest rarely gets the arithmetic wrong. The errors 
 | Wrong features | A feature is kept because its in-sample MDI is high, or dropped because it is useless alone or shares its information with a correlated feature | `feature-importance` |
 | Wrong tuning | Hyper-parameters chosen by accuracy when positions are sized by probability, on leaky folds, or reported at the search's best CV score | `hyperparameter-tuning` |
 | Wrong sizing | Full-size bets from uncalibrated probabilities, positions that churn with every new forecast, or limit prices from code that is wrong for sells | `bet-sizing` |
+| Backtest used as a research tool | A backtest rerun and changed until it looks good, with the count of tries lost; a profit carried by a few days or one instrument | `backtest-pitfalls` |
 | Wrong clock | A feature uses a bar, print or revision that wasn't published yet | `point-in-time-audit` |
 | Wrong denominator | The best of many variants is reported as if it were the only one | `selection-bias-check` |
 | Wrong benchmark | Market direction is read as skill; long vs short conclusions reflect the regime | `edge-attribution` |
@@ -182,6 +183,14 @@ Follows López de Prado (2018), ch. 10. Checked against scipy's normal CDF, the 
 - **Discretisation:** Python's `round` (halves to even, as numpy/pandas), capped to [−1, 1].
 - **Concurrency:** long and short counts by the same rule; budget c_l / max c_l − c_s / max c_s; mixture by EM from 10 deterministic starts (quantile pairs, two spreads), best log-likelihood kept, variances floored at 10⁻⁴ of the sample variance.
 - **Dynamic:** w = x²(m⁻² − 1); target int(m Q) (truncation toward 0); limit price = mean of f − m_j √(w/(1 − m_j²)) over the units j traded, m_j = j/Q, signed, from the current position (exclusive) to the target (inclusive). Power function: m = sgn(x) min(|x|/s, 1)^w, w = ln m* / ln(x*/s), inverse f − sgn(m) s |m|^(1/w).
+
+### Backtest pitfalls (`pitfalls.py`)
+
+Follows López de Prado (2018), ch. 11. Checked against scipy's normal quantile function, numpy and pandas on random trial logs and return series (2,148 comparisons, 0 mismatches); the expected maximum is the same number selection.py uses (a unit test runs both).
+
+- **Review:** 21 fixed checks, each with its source in ch. 11 and the skill that tests it; true passes, false fails, null or missing is not checked. `run_next` lists the skills of the failed and unchecked items, once each, in check order.
+- **Trials:** V is the sample variance (n − 1) of the trials' per-period Sharpe ratios; E[max SR] = √V ((1 − γ) Φ⁻¹(1 − 1/N) + γ Φ⁻¹(1 − 1/(N e))), Φ⁻¹ from `statistics.NormalDist`; rank = 1 + the number of trials with a higher Sharpe ratio.
+- **PnL:** the k best periods are the k largest values (ties in input order), k = ⌈share · n⌉; best periods to zero is the smallest k with total − (sum of the k largest) ≤ 0. Sharpe ratios per period, sample standard deviation.
 
 ### Multiple testing (`selection.py`)
 
@@ -404,6 +413,7 @@ When a market's interval changes, `funding_schedule` splits time into segments [
 - J. L. Kelly (1956). A New Interpretation of Information Rate. *Bell System Technical Journal*, 35(4).
 - E. O. Thorp (2006). The Kelly Criterion in Blackjack, Sports Betting, and the Stock Market. *Handbook of Asset and Liability Management*, vol. 1, Elsevier.
 - A. P. Dempster, N. M. Laird, D. B. Rubin (1977). Maximum Likelihood from Incomplete Data via the EM Algorithm. *Journal of the Royal Statistical Society, Series B*, 39(1).
+- D. H. Bailey, J. M. Borwein, M. López de Prado, Q. J. Zhu (2014). Pseudo-Mathematics and Financial Charlatanism: The Effects of Backtest Overfitting on Out-of-Sample Performance. *Notices of the American Mathematical Society*, 61(5).
 - L. Breiman (2001). Random Forests. *Machine Learning*, 45(1).
 - A. Krogh, J. Vedelsby (1995). Neural Network Ensembles, Cross Validation, and Active Learning. *Advances in Neural Information Processing Systems*, 7.
 - D. A. Dickey, W. A. Fuller (1979). Distribution of the Estimators for Autoregressive Time Series with a Unit Root. *Journal of the American Statistical Association*, 74(366).
