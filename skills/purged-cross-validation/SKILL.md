@@ -65,18 +65,49 @@ The book lists two remedies, and they combine:
 
 **The k check (7.4.1).** If CV scores keep rising as you increase the number of folds k, the extra scores come from leaks: more folds means more fold edges, and more overlapping neighbours in training. Some rise is legitimate (each fold trains on more data), but it should level off. Section 6 shows what this looks like.
 
-## 4. Walk-forward and CPCV (AFML ch. 12)
+## 4. Walk-forward, CV and CPCV as backtests (AFML ch. 12)
+
+Chapter 12 uses the same splits to backtest a strategy, not only to score a model. Each method gives forecasts for the test observations, and from those a PnL series and a Sharpe ratio.
 
 **Walk-forward (12.2):** train on everything that ended before the test fold, test, roll forward. The first fold is never tested. A rolling window (`max_train`) keeps only recent data.
+- Advantages: "a clear historical interpretation. Its performance can be reconciled with paper trading", and trailing data means no leakage if purging is done (no embargo needed).
+- **Pitfalls (12.2.1):**
+  1. "A single scenario is tested (the historical path), which can be easily overfit."
+  2. The result depends on the order of the data. The book: "it is as easy to overfit a walk-forward backtest as to overfit a walk-backward backtest, and the fact that changing the sequence of observations yields inconsistent outcomes is evidence of that overfitting."
+  3. Early decisions use little data. With a warm-up of t₀ of T observations, the first half of the decisions use on average (T + 3t₀)/4 observations, a fraction ¼ + ¾·t₀/T of the sample. A longer warm-up shortens the backtest.
+
+**CV as a backtest (12.3):** each test fold is predicted by a model trained on everything else, purged and embargoed. It answers "how would the strategy do in a period like this?", not "how did it do?".
+- Advantages: k scenarios, of which only one is the historical sequence; every decision is made on training sets of equal size; every observation is tested once, with no warm-up.
+- Disadvantages: still one path ("one and only one forecast generated per observation"); no historical interpretation; leakage is possible, because training data comes after the test, so purging and the embargo are required.
 
 **CPCV (12.4):** split T observations into N groups in time order (the first N − 1 groups have ⌊T/N⌋ observations, the last takes the rest). Every choice of k test groups is one split:
 - number of splits: C(N, k);
 - number of paths: φ[N, k] = (k/N)·C(N, k) = C(N − 1, k − 1);
 - each split trains on a fraction 1 − k/N of the data before purging; the book assumes k ≤ N/2.
 - **k = 1** is ordinary purged k-fold (one path). **k = 2** gives N − 1 paths while training on 1 − 2/N of the data. For a target number of paths φ with k = 2, set N = φ + 1.
-- Each path gives one Sharpe ratio, so CPCV yields a distribution instead of one number. The paths share training data, so they are correlated: the variance of their mean is φ⁻¹σ²(1 + (φ − 1)ρ) (12.5), and it does not shrink to zero with more paths unless ρ does.
 - Which test forecast goes in which path follows the book's Figure 12.2; the helper returns the assignment.
-- Picking the best of many strategies by CPCV is still selection: measure the Probability of Backtest Overfitting with `selection-bias-check`.
+- **Cost:** C(N, k) model fits. For φ = 1,000 paths with k = 2, that is N = 1,001 and 500,500 fits (exercise 12.4).
+
+**Why CPCV should overfit less (12.5, the book's argument):**
+1. If I strategies with no skill are backtested and their Sharpe ratios y_i have mean 0 and standard deviation σ[y], the best of them is expected to show E[max y] ≈ σ[y]·((1 − γ)Φ⁻¹(1 − 1/I) + γΦ⁻¹(1 − 1/(I e))), γ ≈ 0.5772 (the book cites Bailey et al., 2014, for the proof). The larger σ[y], the larger the false discovery.
+2. Walk-forward has high σ[y]: "A large portion of the decisions are based on a small portion of the dataset." So the number of trials I must be controlled; without it, FWER, FDR or PBO can't be computed.
+3. CV lowers that variance by training every model on equal, large parts of the data, but still estimates the Sharpe ratio from one path.
+4. CPCV averages φ paths. With σ_i² the variance of strategy i's Sharpe ratios across paths and ρ_i their average correlation, the variance of the mean is φ⁻¹σ_i²(1 + (φ − 1)ρ_i), below σ_i² whenever ρ_i < 1. "The more uncorrelated the paths are, ρ_i ≪ 1, the lower CPCV's variance will be." Zero variance is not reachable, because φ has an upper bound.
+5. A researcher who doesn't know N and k in advance can't tune the strategy to the paths: a referee can ask for CPCV with given N and k, and "his overfitting efforts will be easily defeated."
+
+**What our simulations show** (section 6, "Walk-forward, CV and CPCV compared"; not from the book):
+- **The paths share one dataset, so they are strongly correlated.** The spread of the Sharpe ratio across one dataset's paths was about half the error of the CPCV mean across datasets with no signal (0.23 vs 0.43), and about a third with a signal (0.14 vs 0.40). The spread across paths is a lower bound on the uncertainty, not a confidence interval.
+- **CPCV did not reduce selection bias.** Choosing the best of 55 variants by the CPCV mean or by walk-forward gave the same optimism and the same Sharpe ratio on new data, within one standard error, with no signal, a stable signal, and a signal that stopped halfway. With no signal, the CPCV winner had all 9 paths positive in 78% of runs: "positive on every path" is weak evidence.
+- **Walk-forward was biased low when there was a signal** (0.77 vs a true 0.90; purged k-fold 0.87, CPCV 0.86): its early models were trained on little data, the book's third pitfall.
+- **A CPCV mean was less noisy than one purged k-fold path** (spread 0.43 vs 0.50 with no signal). Walk-forward was the least noisy with no signal (0.38), because its folds don't share training data in both directions.
+- **So:** use CPCV for the distribution and for a test the researcher can't tune to, as the book says. Still count every variant and deflate the Sharpe ratio or estimate PBO (`selection-bias-check`); CPCV alone did not do that job here.
+
+**Exercises 12.1–12.5** (our answers; the book gives none):
+- 12.1, an AR(1) momentum strategy with Sharpe 1.5 forward and −1.5 on the reversed series: there are no mathematical grounds to disregard the reversed result. A stationary Gaussian AR(1) has the same distribution forward and backward, because its distribution is fixed by its autocovariances, which are symmetric in the lag. A strategy that exploited the AR(1) structure would work in both directions; the two results together point to overfitting (12.2.1).
+- 12.2, reporting the shorter warm-up (1.5) and not the longer one (0.7): selection bias. Both are trials; report both and count them.
+- 12.3, reporting walk-forward (1.5) and not CV (0.7): selection bias, for the same reason.
+- 12.4, 1,000 paths from 100,000 forecasts: C(N − 1, k − 1) = 1,000 with k ≤ N/2 has one solution, N = 1,001 and k = 2 (we checked every N up to 100,000). Each group then has about 100 forecasts, and there are 500,500 splits to fit.
+- 12.5, a CPCV mean Sharpe ratio of −1 (standard deviation 0.5) withheld and the paper resubmitted elsewhere: the CPCV result is evidence against the claim. Hiding it is the selective reporting that chapter 11 warns against (record every backtest, recommendation 4).
 
 ## 5. Scores from the folds
 
@@ -112,6 +143,53 @@ So:
 - **The embargo made no measurable difference here.** These features only look back, and the target has no memory beyond the label, so purging already removed the leak. The embargo protects against memory that outlasts the label; this test does not have any, so it cannot show the embargo's value.
 - **With 2-bar labels nothing leaked,** shuffled included: leakage needs overlap.
 - This shows the schemes are not inflated when there is no signal. It does not measure how accurate they are when there is one.
+
+### Walk-forward, CV and CPCV compared
+
+Not from the book. Numpy least squares; the splits come from this skill's helper.
+- **Data:** 2,000 daily observations, 10 features drawn independently from N(0, 1), next-day return r = b·x₁ + e with e ~ N(0, 1%), labels one day long.
+- **Signal cases:** b = 0 (no signal); b = 0.0791% (sign(x₁) alone has an annualised Sharpe ratio of about 1); or that b for the first 1,000 days and 0 afterwards.
+- **Strategy:** the position is the sign of a least-squares forecast.
+- **Schemes:**
+  - walk-forward: 10 folds, the first never tested, so one path over 1,800 days;
+  - purged k-fold: 10 folds, 1% embargo;
+  - CPCV: N = 10, k = 2, 1% embargo, giving 45 splits and 9 paths.
+- **Truth:** the model refitted on all 2,000 days and traded on new days from the same process.
+- Sharpe ratios are annualised with √252.
+
+**1. How noisy is each backtest's Sharpe ratio?** One fixed model (features 1 and 2, with an intercept), no selection; 500 datasets; truth measured on 20,000 new days:
+
+| | No signal: mean (spread) | Signal: mean (spread) | Signal: error vs truth (RMSE) |
+|---|---|---|---:|
+| Truth | 0.00 | 0.90 | |
+| Walk-forward, one path | 0.03 (0.38) | 0.77 (0.42) | 0.44 |
+| Purged k-fold, one path | 0.03 (0.50) | 0.87 (0.41) | 0.41 |
+| CPCV, mean of 9 paths | 0.03 (0.43) | 0.86 (0.40) | 0.40 |
+| CPCV, spread across the 9 paths of one dataset | 0.23 | 0.14 | |
+
+- Walk-forward is biased low when there is a signal: its early models are trained on little data.
+- With no signal, one purged k-fold path was the noisiest. Our explanation: each fold's model is trained on the other folds' returns, in both directions, so the folds' PnLs are positively correlated. In walk-forward a fold's model never uses later returns. The same happened without an intercept (spread 0.47 vs 0.37).
+- Averaging CPCV's paths reduced the spread of k-fold (0.50 to 0.43), but did not beat walk-forward with no signal. The spread across the paths of one dataset (0.23) was about half the real error of their mean (0.43): the paths reuse the same returns.
+
+**2. Does choosing by CPCV overfit less?** 55 variants, every least-squares model on 1 or 2 of the 10 features; each scheme picks the variant with the best score (walk-forward: its path's Sharpe ratio; CPCV: the mean over 9 paths); 200 datasets per case. Optimism is the chosen variant's score minus its Sharpe ratio on 2,000 new days:
+
+| Case | Scheme | Chosen score | Sharpe on new days | Optimism (se) | Chose a model with x₁ |
+|---|---|---:|---:|---|---:|
+| No signal | Walk-forward | 0.59 | 0.03 | 0.56 (0.03) | 19% |
+| | CPCV | 0.55 | 0.02 | 0.54 (0.03) | 18% |
+| Stable signal | Walk-forward | 1.06 | 0.81 | 0.26 (0.04) | 88% |
+| | CPCV | 1.10 | 0.81 | 0.29 (0.04) | 94% |
+| Signal stops halfway | Walk-forward | 0.71 | 0.02 | 0.69 (0.03) | 57% |
+| | CPCV | 0.69 | 0.02 | 0.67 (0.03) | 53% |
+
+- **Same optimism.** Paired by dataset, walk-forward minus CPCV optimism was 0.02 (se 0.02), −0.04 (0.02) and 0.02 (0.03). The Sharpe ratios on new days differed by 0.02 (0.02), 0.00 (0.02) and −0.00 (0.02).
+- **With a stable signal, CPCV chose a model containing x₁ more often.** In 15 datasets only CPCV chose one, and in 4 only walk-forward did (a sign test gives p ≈ 0.02). But the Sharpe ratio on new days was the same.
+- **Every path positive is weak evidence.** With no signal, the CPCV winner was positive on all 9 paths in 78% of datasets.
+- **PBO separated the cases.** Estimated on the 55 variants' walk-forward returns (`selection-bias-check`, 10 blocks), its median was 0.54 with no signal, 0.17 with a stable signal, and 0.49 when the signal stopped.
+- **The limits of this simulation:**
+  - the features are independent of each other and over time, so there is little to gain from training on more data;
+  - it does not test the book's point 5, a researcher who tunes to a known path;
+  - it is one design; with longer labels, serially correlated features or models that need more data, the schemes may differ more.
 
 ## 7. The book's code on current libraries
 
@@ -188,6 +266,8 @@ From scikit-learn: `[{"train": tr.tolist(), "test": te.tolist()} for tr, te in c
 - [ ] Compare with a constant forecast on the same folds
 - [ ] Rerun with a larger k: scores should level off, not keep rising
 - [ ] Tune inside purged folds; evaluate on folds or a period the tuning never saw
+- [ ] Backtest: walk-forward for history, CPCV for a distribution (N, k fixed before looking)
+- [ ] CPCV: path spread is a lower bound on uncertainty; all paths positive is weak evidence
 - [ ] Count every configuration tried as a trial (selection-bias-check)
 - [ ] Report (section 10)
 ```
@@ -200,6 +280,7 @@ From scikit-learn: `[{"train": tr.tolist(), "test": te.tolist()} for tr, te in c
 - the scores per fold or path, the metric, the constant-forecast score, and the spread (not a naive standard error);
 - the k check, if run;
 - the audit result for any externally built split;
+- for a CPCV backtest: N, k, the mean Sharpe ratio and its spread across paths, with the caveat that paths share the data;
 - the number of configurations tried.
 
 ## References
@@ -207,8 +288,9 @@ From scikit-learn: `[{"train": tr.tolist(), "test": te.tolist()} for tr, te in c
 - M. López de Prado (2018), *Advances in Financial Machine Learning*, Wiley:
   - ch. 7 "Cross-Validation in Finance": 7.1 Motivation; 7.2 The Goal of Cross-Validation; 7.3 Why K-Fold CV Fails in Finance; 7.4 A Solution: Purged K-Fold CV (7.4.1 Purging the Training Set, 7.4.2 Embargo, 7.4.3 The Purged K-Fold Class); 7.5 Bugs in Sklearn's Cross-Validation; Snippets 7.1–7.4; exercises 7.1–7.5;
   - ch. 9: 9.2 Grid Search Cross-Validation (Snippet 9.1); 9.4 Scoring and Hyper-parameter Tuning;
-  - ch. 12 "Backtesting through Cross-Validation": 12.2 The Walk-Forward Method; 12.3 The Cross-Validation Method; 12.4 The Combinatorial Purged Cross-Validation Method; 12.5 How CPCV Addresses Backtest Overfitting.
+  - ch. 12 "Backtesting through Cross-Validation": 12.2 The Walk-Forward Method; 12.3 The Cross-Validation Method; 12.4 The Combinatorial Purged Cross-Validation Method; 12.5 How CPCV Addresses Backtest Overfitting; exercises 12.1–12.5.
 - D. H. Bailey, J. M. Borwein, M. López de Prado, Q. J. Zhu (2017), "The Probability of Backtest Overfitting", *Journal of Computational Finance* 20(4), 39–69.
+- D. H. Bailey, J. M. Borwein, M. López de Prado, Q. J. Zhu (2014), "Pseudo-Mathematics and Financial Charlatanism: The Effects of Backtest Overfitting on Out-of-Sample Performance", *Notices of the American Mathematical Society* 61(5), 458ff.
 - P. Burman, E. Chow, D. Nolan (1994), "A Cross-Validatory Method for Dependent Data", *Biometrika* 81(2), 351–358.
 - J. Racine (2000), "Consistent Cross-Validatory Model-Selection for Dependent Data: hv-Block Cross-Validation", *Journal of Econometrics* 99(1), 39–61.
 - C. Bergmeir, R. J. Hyndman, B. Koo (2018), "A Note on the Validity of Cross-Validation for Evaluating Autoregressive Time Series Prediction", *Computational Statistics & Data Analysis* 120, 70–83.
@@ -220,7 +302,6 @@ From scikit-learn: `[{"train": tr.tolist(), "test": te.tolist()} for tr, te in c
 
 Further reading (background, not cited above):
 
-- D. H. Bailey, J. M. Borwein, M. López de Prado, Q. J. Zhu (2014), "Pseudo-Mathematics and Financial Charlatanism: The Effects of Backtest Overfitting on Out-of-Sample Performance", *Notices of the American Mathematical Society* 61(5), 458ff.
 - M. Stone (1974), "Cross-Validatory Choice and Assessment of Statistical Predictions", *Journal of the Royal Statistical Society B* 36(2), 111–133.
 - R. Kohavi (1995), "A Study of Cross-Validation and Bootstrap for Accuracy Estimation and Model Selection", *IJCAI-95*, vol. 2, 1137–1144.
 - S. Arlot, A. Celisse (2010), "A Survey of Cross-Validation Procedures for Model Selection", *Statistics Surveys* 4, 40–79.
