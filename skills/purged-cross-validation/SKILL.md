@@ -171,7 +171,7 @@ Not from the book. Numpy least squares; the splits come from this skill's helper
 - With no signal, one purged k-fold path was the noisiest. Our explanation: each fold's model is trained on the other folds' returns, in both directions, so the folds' PnLs are positively correlated. In walk-forward a fold's model never uses later returns. The same happened without an intercept (spread 0.47 vs 0.37).
 - Averaging CPCV's paths reduced the spread of k-fold (0.50 to 0.43), but did not beat walk-forward with no signal. The spread across the paths of one dataset (0.23) was about half the real error of their mean (0.43): the paths reuse the same returns.
 
-**2. Does choosing by CPCV overfit less?** 55 variants, every least-squares model on 1 or 2 of the 10 features; each scheme picks the variant with the best score (walk-forward: its path's Sharpe ratio; CPCV: the mean over 9 paths); 200 datasets per case. Optimism is the chosen variant's score minus its Sharpe ratio on 2,000 new days:
+**2. Does choosing by CPCV overfit less?** (Use case 24 walks through this one; the code is in `experiments/`.) 55 variants, every least-squares model on 1 or 2 of the 10 features; each scheme picks the variant with the best score (walk-forward: its path's Sharpe ratio; CPCV: the mean over 9 paths); 200 datasets per case. Optimism is the chosen variant's score minus its Sharpe ratio on 2,000 new days:
 
 | Case | Scheme | Chosen score | Sharpe on new days | Optimism (se) | Chose a model with x₁ |
 |---|---|---:|---:|---|---:|
