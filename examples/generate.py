@@ -23,6 +23,7 @@
     python3 -I examples/generate.py bet_sizing > examples/bet-sizing.json
     python3 -I examples/generate.py pitfalls > examples/backtest-pitfalls.json
     python3 -I examples/generate.py otr > examples/backtest-on-synthetic-data.json
+    python3 -I examples/generate.py stats > examples/backtest-statistics.json
 
 Standard library only, fixed seeds. The committed JSON files are the reference
 inputs; this script documents how they were made. The data is synthetic and
@@ -33,6 +34,7 @@ import json
 import math
 import random
 import sys
+from datetime import date, timedelta
 
 
 def pbo_example() -> dict:
@@ -862,6 +864,117 @@ def synthetic_backtest_example() -> dict:
                       "profit_target": 3.0, "max_stop_loss": 4.0}}
 
 
+def backtest_statistics_example() -> dict:
+    """One strategy's backtest, in the sections of AFML ch. 14. Synthetic data.
+    The strategy buys one product after a 3% fall over 5 days and holds it for
+    3 to 8 days. The price partly reverts after falls, but has rare gaps down.
+    3 years of business days on
+    capital of 1,000,000; costs 0.01 per unit traded plus slippage of 1.5 bp of
+    the dollars traded. It is the best of 40 variants tried (variance of their
+    daily Sharpe ratios 0.0004). Returns, bets and execution all come from the
+    same positions. A meta-labeling overlay decided which of 300 signals to take;
+    the book holds 6 assets for the attribution example, and had one outside
+    deposit. Sections: positions, returns, bets, execution, classification,
+    attribution, twrr."""
+    rng = random.Random(20270114)
+    days = []
+    d = date(2023, 1, 2)
+    while len(days) < 756:
+        if d.weekday() < 5:
+            days.append(d)
+        d += timedelta(days=1)
+    times = [x.isoformat() for x in days]
+    px, x, level = [], 0.0, math.log(100.0)
+    for _ in days:
+        level += rng.gauss(0.0002, 0.004)
+        x = 0.75 * x + rng.gauss(0.0, 0.012)
+        if rng.random() < 0.01:
+            level -= rng.uniform(0.04, 0.08)
+        px.append(round(math.exp(level + x), 4))
+    pos, held, left = [], 0, 0
+    for i in range(len(days)):
+        if left > 0:
+            left -= 1
+            if left == 0:
+                held = 0
+        elif i >= 5 and px[i] < px[i - 5] * 0.97:
+            held, left = rng.choice([4000, 6000, 8000]), rng.randint(3, 8)
+        pos.append(held)
+    cap, cpu, slip_bp = 1_000_000.0, 0.01, 1.5
+    pnl = [0.0] * len(days)
+    traded = 0.0
+    fees = 0.0
+    for i in range(1, len(days)):
+        dq = abs(pos[i] - pos[i - 1])
+        traded += dq * px[i]
+        fees += cpu * dq
+        pnl[i] = pos[i - 1] * (px[i] - px[i - 1]) - cpu * dq - slip_bp * 1e-4 * dq * px[i]
+    slippage = slip_bp * 1e-4 * traded
+    # book value grows with the P&L: returns on the start-of-day value
+    rets, value = [], cap
+    for i in range(len(days)):
+        rets.append(round(pnl[i] / value, 8))
+        value += pnl[i]
+    under = [0.0] + [round(px[i] / px[i - 1] - 1, 8) for i in range(1, len(days))]
+    bet_r, bet_t, acc, holding = [], [], 0.0, False
+    for i in range(1, len(days)):
+        acc += pnl[i]
+        holding = holding or pos[i - 1] != 0
+        if (pos[i] == 0 and pos[i - 1] != 0) or i == len(days) - 1:
+            if holding:
+                bet_r.append(round(acc / cap, 8))
+                bet_t.append(times[i])
+            acc, holding = 0.0, False
+    # meta-labeling: 300 signals, 35% profitable; the overlay's probability
+    y_true, y_pred, prob = [], [], []
+    for _ in range(300):
+        y = 1 if rng.random() < 0.35 else 0
+        pr = min(max(rng.gauss(0.5 if y else 0.33, 0.15), 0.01), 0.99)
+        y_true.append(y)
+        prob.append(round(pr, 3))
+        y_pred.append(1 if pr > 0.5 else 0)
+    # attribution: 6 assets, 24 months, two risk classes
+    assets = ["a1", "a2", "a3", "a4", "a5", "a6"]
+    sector = {"a1": "rates", "a2": "rates", "a3": "credit", "a4": "credit", "a5": "credit", "a6": "equity"}
+    liq = {a: ["high" if (rng.random() < 0.7 if a in ("a1", "a3", "a6") else rng.random() < 0.3) else "low"
+               for _ in range(24)] for a in assets}
+    edge = {"rates": 0.002, "credit": 0.0, "equity": -0.001}
+    ar, wt, uw = {}, {}, {}
+    raw_w = {a: [rng.uniform(0.5, 1.5) for _ in range(24)] for a in assets}
+    raw_u = {a: [rng.uniform(0.5, 1.5) for _ in range(24)] for a in assets}
+    for a in assets:
+        ar[a] = [round(rng.gauss(0.005 + edge[sector[a]] * (1 if raw_w[a][t] > 1 else -1), 0.02), 5)
+                 for t in range(24)]
+    for t in range(24):
+        sw = sum(raw_w[a][t] for a in assets)
+        su = sum(raw_u[a][t] for a in assets)
+        for a in assets:
+            wt.setdefault(a, []).append(round(raw_w[a][t] / sw, 5))
+            uw.setdefault(a, []).append(round(raw_u[a][t] / su, 5))
+    # valuations at month ends and at one large deposit
+    vals, v = [], 1_000_000.0
+    month_ends = [x for i, x in enumerate(days) if i + 1 == len(days) or days[i + 1].month != x.month]
+    dep_at = month_ends[17]
+    for x in month_ends:
+        v *= 1 + rng.gauss(0.012, 0.025)
+        vals.append({"time": x.isoformat(), "value": round(v, 2),
+                     "flow": 500000.0 if x == dep_at else 0.0})
+        if x == dep_at:
+            v += 500000.0
+    vals.insert(0, {"time": "2022-12-30", "value": 1_000_000.0, "flow": 0.0})
+    return {"positions": {"times": times, "positions": pos, "prices": px, "capital": cap,
+                          "cost_per_unit": cpu},
+            "returns": {"returns": rets, "times": times, "periods_per_year": 252, "underlying": under,
+                        "n_trials": 40, "sr_variance": 0.0004},
+            "bets": {"returns": bet_r, "times": bet_t},
+            "execution": {"fees": round(fees, 2), "slippage": round(slippage, 2), "traded": round(traded, 2),
+                          "pnl": round(sum(pnl), 2), "capital": cap},
+            "classification": {"y_true": y_true, "y_pred": y_pred, "prob": prob},
+            "attribution": {"returns": ar, "weights": wt, "universe_weights": uw,
+                            "classes": {"sector": sector, "liquidity": liq}, "periods_per_year": 12},
+            "twrr": {"valuations": vals}}
+
+
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else ""
     makers = {"pbo": pbo_example, "costs": costs_example, "robustness": robustness_example,
@@ -874,7 +987,8 @@ if __name__ == "__main__":
               "tuning": tuning_example,
               "bet_sizing": bet_sizing_example,
               "pitfalls": backtest_pitfalls_example,
-              "otr": synthetic_backtest_example}
+              "otr": synthetic_backtest_example,
+              "stats": backtest_statistics_example}
     if which == "trades":
         sys.stdout.write(trades_csv() + "\n")
         sys.exit(0)

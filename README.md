@@ -37,6 +37,7 @@ The skills follow a research workflow. **Data analysis** structures raw data int
 | [`bet-sizing`](skills/bet-sizing/SKILL.md) | How large should each position be, and how should it change as forecasts arrive and prices move? (sizes from probabilities, AFML's 2Φ(z) − 1 vs Kelly and fractional Kelly; calibration first; averaging active bets; discretisation; concurrency sizing by budget or mixture; dynamic positions with limit prices) | `bet_size.py` |
 | [`backtest-pitfalls`](skills/backtest-pitfalls/SKILL.md) | Before anyone trusts this backtest, what could make it wrong, and which of those have been checked? (the seven sins and other errors of AFML ch. 11; backtesting is not a research tool; the six recommendations; a trial log with the best Sharpe ratio expected from N tries with no skill; PnL carried by a few periods or one instrument) | `pitfalls.py` |
 | [`backtest-on-synthetic-data`](skills/backtest-on-synthetic-data/SKILL.md) | At what profit and what loss should a position be closed, without tuning the levels to one historical path? (AFML ch. 13: fit an Ornstein-Uhlenbeck process, simulate paths, score profit-taking and stop-loss pairs; the best pair, the best stop for a given target, the best target under a capped stop; a flat surface means no optimal rule) | `otr.py` |
+| [`backtest-statistics`](skills/backtest-statistics/SKILL.md) | Which numbers describe a backtest honestly, and which matter for this strategy? (AFML ch. 14: bets, holding period, turnover, leverage; PnL and GIPS time-weighted return; drawdown, time under water and HHI concentration; fees and slippage per turnover; SR vs PSR vs DSR; F1 and log-loss for meta-labeling; attribution by risk class) | `backtest_stats.py` |
 
 ### Validation: from idea to live trading
 
@@ -82,6 +83,7 @@ The skills follow a research workflow. **Data analysis** structures raw data int
 23. [The best of 48 backtests, ten good days, and eight open problems](use-cases/23-backtest-pitfalls.md): a rule kept after 48 variants, 32 made after seeing results; its Sharpe ratio is below the best expected from 48 useless variants, its Deflated Sharpe Ratio is 0.23, and 13 of 1,260 days carry its profit.
 24. [Walk-forward or CPCV? The best of 55 models is just as optimistic under both](use-cases/24-cpcv-vs-walk-forward.md): a simulation with a known truth, 200 repeats per scenario. With no signal, the winner looks like a Sharpe ratio of 0.55–0.59 under either method and earns 0.02–0.03 on new data; its 9 CPCV paths are all positive in 78% of repeats. PBO separates signal from noise on average (median 0.17 against 0.54). Code in [`experiments/`](experiments/) (needs numpy).
 25. [Exit levels for a spread trade, from 25 past trades and no backtest of the rule](use-cases/25-backtest-on-synthetic-data.md): an O-U fit (half-life 8.2 steps) and 20,000 simulated paths give a profit target of 4σ and any wide stop; capping the stop at 4σ halves the Sharpe ratio, and the book's printed estimator puts the half-life at 1 step instead of 8.
+26. [The full statistics of a dip-buying backtest, and the ones that change the verdict](use-cases/26-backtest-statistics.md): an annualised Sharpe ratio of 1.06 passes PSR (0.97) but not DSR after 40 trials (0.74); the largest drawdown has been open for 1.9 of 3 years, while execution costs are no threat (return on them 19).
 
 All example data is synthetic and lives in [`examples/`](examples/). The large inputs are produced by the seeded generator [`examples/generate.py`](examples/generate.py).
 
@@ -89,7 +91,7 @@ All example data is synthetic and lives in [`examples/`](examples/). The large i
 
 Requires [Claude Code](https://code.claude.com/docs/en/overview) and Python 3.10+ (standard library only).
 
-**As a plugin** (all 24 skills, updated with the repo). In Claude Code:
+**As a plugin** (all 25 skills, updated with the repo). In Claude Code:
 
 ```text
 /plugin marketplace add Theatharv31/quant-research-skills
@@ -128,7 +130,7 @@ python3 -I skills/selection-bias-check/scripts/selection.py < examples/selection
 - **Refuse rather than guess.** Ambiguous timestamps, unstated boundary rules and missing data raise an error or produce `unknown`.
 - **Exact arithmetic where it matters.** Timestamps are handled as integer nanoseconds, never floats.
 - **No hidden randomness.** Every helper is deterministic. PBO enumerates all splits instead of sampling them. The two places that draw random numbers (the Reality Check and Romano-Wolf bootstrap, and uniform downsampling) require an explicit seed, and the bootstrap reports its Monte Carlo error.
-- **Every number is tested.** 288 unit tests check the helpers against values worked out by hand from the published formulas, or computed by the reference implementation (statsmodels, for the stationarity tests). See [`tests/`](tests/).
+- **Every number is tested.** 306 unit tests check the helpers against values worked out by hand from the published formulas, or computed by the reference implementation (statsmodels, for the stationarity tests). See [`tests/`](tests/).
 
 See [`docs/methodology.md`](docs/methodology.md) for the reasoning behind each check and the formulas used, and [`docs/reading-map.md`](docs/reading-map.md) for the books and papers behind each skill.
 

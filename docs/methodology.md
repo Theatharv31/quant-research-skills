@@ -20,6 +20,7 @@ An assistant working on a backtest rarely gets the arithmetic wrong. The errors 
 | Wrong sizing | Full-size bets from uncalibrated probabilities, positions that churn with every new forecast, or limit prices from code that is wrong for sells | `bet-sizing` |
 | Backtest used as a research tool | A backtest rerun and changed until it looks good, with the count of tries lost; a profit carried by a few days or one instrument | `backtest-pitfalls` |
 | Exit levels fitted to history | Profit-taking and stop-loss chosen as the best of a grid on the one historical path | `backtest-on-synthetic-data` |
+| Statistics that hide the risk | A Sharpe ratio reported without its trials, drawdown duration, loss concentration or execution costs; bets counted from trades | `backtest-statistics` |
 | Wrong clock | A feature uses a bar, print or revision that wasn't published yet | `point-in-time-audit` |
 | Wrong denominator | The best of many variants is reported as if it were the only one | `selection-bias-check` |
 | Wrong benchmark | Market direction is read as skill; long vs short conclusions reflect the regime | `edge-attribution` |
@@ -211,6 +212,19 @@ For m p-values sorted ascending, p₍₁₎ ≤ … ≤ p₍ₘ₎:
 - **Benjamini–Hochberg (1995), step-up:** p̃₍ᵢ₎ = min over j ≥ i of min(1, m·p₍ⱼ₎ / j)
 
 A hypothesis is rejected when p̃ ≤ α.
+
+### Backtest statistics (`backtest_stats.py`)
+
+Follows López de Prado (2018), ch. 14. Checked against numpy, pandas 3.0.2, scipy and scikit-learn 1.6.1, and against Python 3 ports of Snippets 14.1–14.4 (1,858 comparisons, 0 outside tolerance). PSR and DSR agree with `selection.py`.
+
+- **Bets:** a bet ends where the position is flattened or flips sign, or at the last step; only segments that hold a position count. Snippet 14.1 as printed also counts the first time stamp of a series that starts flat and the last of one that ends flat (wrong in 55 of 60 random series).
+- **Holding period:** Snippet 14.2's average entry-time pairing, in days, weighted by units closed (identical on all 60 series).
+- **Concentration:** h = (Σw² − 1/n)/(1 − 1/n), w = r/Σr, for n ≥ 2; per month, counts of bets per calendar month including empty months.
+- **Drawdown:** on wealth starting at 1; an episode runs from a high-water mark to the first value above it. Time under water is that span; the open episode is reported apart. Snippet 14.4 measures to the next high-water mark followed by a drawdown instead (95th percentile different in 49 of 60 series; drawdowns equal).
+- **Efficiency:** SR = mean/sd (n − 1) per period; PSR and DSR as in `selection.py`; information ratio = annualised mean/sd of returns minus benchmark.
+- **Execution:** slippage = side · (fill − mid) · quantity; turnovers = dollars traded / (2 · capital).
+- **Classification:** undefined precision, recall or F1 are null; log-loss clips probabilities at 1e-15, as scikit-learn.
+- **Time-weighted return:** r_k = V_k/(V_(k−1) + F_(k−1)) − 1, linked; not annualised under one year (GIPS). Money-weighted return by bisection on the flows.
 
 ### Probabilistic and Deflated Sharpe Ratio (`selection.py`)
 
@@ -448,6 +462,8 @@ When a market's interval changes, `funding_schedule` splits time into segments [
 - E. S. Page (1954). Continuous Inspection Schemes. *Biometrika*, 41(1–2).
 - K. Lam, H. Yam (1997). CUSUM Techniques for Technical Trading in Financial Markets. *Financial Engineering and the Japanese Markets*, 4.
 - A. Lo (2002). The Statistics of Sharpe Ratios. *Financial Analysts Journal*, 58(4).
+- CFA Institute. *Global Investment Performance Standards (GIPS) for Firms*, 2020 edition.
+- M. López de Prado, M. J. Lewis (2019). Detection of False Investment Strategies Using Unsupervised Learning Methods. *Quantitative Finance*, 19(9).
 - W. Newey, K. West (1987). A Simple, Positive Semi-Definite, Heteroskedasticity and Autocorrelation Consistent Covariance Matrix. *Econometrica*, 55(3).
 - C. Hoffstein (2018). Quantifying Timing Luck. Newfound Research blog.
 - S. Brown, W. Goetzmann, R. Ibbotson, S. Ross (1992). Survivorship Bias in Performance Studies. *Review of Financial Studies*, 5(4).

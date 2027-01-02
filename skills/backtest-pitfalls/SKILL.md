@@ -60,7 +60,7 @@ Snippet 11.1, the book's "Second Law of Backtesting": "Backtesting while researc
 
 1. **Before the first backtest:** run `review` with what you know. Every "no" or "not checked" names the skill to run. Fix data problems (sins 1, 2) first; they invalidate everything after.
 2. **While running backtests:** log every run (`trials`), with whether it was made after seeing an earlier result. If many were, the backtest has been used as a research tool: the out-of-sample period is now in-sample.
-3. **Before reporting:** the Sharpe ratio against the best of N with no skill, then the Deflated Sharpe Ratio (`selection-bias-check`, with the hand-off this helper writes). With the full returns of every trial, estimate PBO there as well.
+3. **Before reporting:** the Sharpe ratio against the best of N with no skill, then the Deflated Sharpe Ratio (`selection-bias-check`, with the hand-off this helper writes). With the full returns of every trial, estimate PBO there as well. For the rest of the report (drawdowns, concentration, execution costs, standard metrics), use `backtest-statistics` (ch. 14).
 4. **Before trusting the PnL:** `pnl`: how many of the best periods carry the total, and whether one instrument does.
 
 **Examples:**

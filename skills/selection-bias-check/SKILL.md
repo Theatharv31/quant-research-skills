@@ -42,6 +42,7 @@ echo '{"sharpe": {"returns": [...], "n_trials": 200, "sr_variance": 0.0009}}' \
 - **PSR** is the probability that the true Sharpe exceeds a benchmark, given the sample length, skewness and kurtosis (Bailey & López de Prado, 2012). Negative skew and fat tails lower it.
 - **DSR** is the PSR measured against the Sharpe ratio you would expect from the *best of N unskilled trials* (Bailey & López de Prado, 2014). `sr_variance` is the variance of the per-period Sharpe ratios across all N trials, and must be computed from those trials, not guessed.
 - If N is unknown, report DSR for a range of plausible N and say which one you believe.
+- For when to use SR, PSR or DSR, and the rest of a backtest report (AFML ch. 14), see `backtest-statistics`.
 - **Minimum Track Record Length** (`min_trl`) is the number of observations needed for PSR to reach the confidence level (default 0.95, `min_trl_confidence`). `min_trl_vs_sr0` uses the deflated hurdle instead of SR*. If the track record you have is shorter, the honest answer is "not enough data yet", not "no edge".
 
 ## 4. Full matrix of variants: probability of backtest overfitting
