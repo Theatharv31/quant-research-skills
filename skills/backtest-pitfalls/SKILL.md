@@ -42,7 +42,7 @@ Other common errors it lists (after Sarfati, 2015): a non-standard way of comput
 2. Bag (ch. 6): "If bagging deteriorates the performance of a strategy, it was likely overfit to a small number of observations or outliers."
 3. Don't backtest until all research (ch. 1–10) is complete.
 4. Record every backtest on a dataset, so PBO can be estimated and the Sharpe ratio deflated by the number of trials (ch. 14; Bailey & López de Prado, 2014).
-5. Simulate scenarios rather than history (ch. 12): "It is harder to overfit the outcome of thousands of 'what if' scenarios."
+5. Simulate scenarios rather than history (ch. 12): "It is harder to overfit the outcome of thousands of 'what if' scenarios." For exit levels, `backtest-on-synthetic-data` (ch. 13) does this.
 6. If the backtest fails, start from scratch; don't reuse the results.
 
 Snippet 11.1, the book's "Second Law of Backtesting": "Backtesting while researching is like drinking and driving. Do not research under the influence of a backtest."

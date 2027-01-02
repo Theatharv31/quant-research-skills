@@ -22,6 +22,7 @@
     python3 -I examples/generate.py tuning > examples/hyperparameter-tuning.json
     python3 -I examples/generate.py bet_sizing > examples/bet-sizing.json
     python3 -I examples/generate.py pitfalls > examples/backtest-pitfalls.json
+    python3 -I examples/generate.py otr > examples/backtest-on-synthetic-data.json
 
 Standard library only, fixed seeds. The committed JSON files are the reference
 inputs; this script documents how they were made. The data is synthetic and
@@ -827,6 +828,40 @@ def backtest_pitfalls_example() -> dict:
             "pnl": {"returns": rets, "by_instrument": by_inst}}
 
 
+def synthetic_backtest_example() -> dict:
+    """A spread that reverts to a forecast level. 25 past opportunities, each 60 steps
+    from its entry price, with the forecast the strategy gave at entry; the process is a
+    discrete Ornstein-Uhlenbeck process with a half-life of 8 steps and sigma 0.4. The
+    data is synthetic. Sections: fit (AFML 13.5.1, step 1) on the 25 opportunities, and
+    rules for a new long position entered at 100 with a forecast of 102, using the
+    fitted phi and sigma (rounded), with a profit target of 3 sigma (step 5b) and a
+    maximum stop-loss of 4 sigma (step 5c)."""
+    rng = random.Random(20270113)
+    phi, sigma = 2 ** (-1 / 8), 0.4
+    opps = []
+    for _ in range(25):
+        e0 = round(rng.uniform(95, 105), 2)
+        p = round(e0 - rng.uniform(3, 7) * sigma * (1 if rng.random() < 0.5 else -1), 4)
+        prices = [p]
+        for _t in range(60):
+            p = e0 + phi * (p - e0) + sigma * rng.gauss(0.0, 1.0)
+            prices.append(round(p, 4))
+        opps.append({"prices": prices, "forecast": e0})
+    xs, ys = [], []
+    for o in opps:
+        e0, pr = o["forecast"], o["prices"]
+        xs += [v - e0 for v in pr[:-1]]
+        ys += [v - e0 for v in pr[1:]]
+    phi_hat = sum(x * y for x, y in zip(xs, ys)) / sum(x * x for x in xs)
+    res = [y - phi_hat * x for x, y in zip(xs, ys)]
+    m = sum(res) / len(res)
+    sigma_hat = math.sqrt(sum((e - m) ** 2 for e in res) / (len(res) - 1))
+    return {"fit": {"opportunities": opps},
+            "rules": {"phi": round(phi_hat, 4), "sigma": round(sigma_hat, 4), "forecast": 102.0,
+                      "entry": 100.0, "side": 1, "max_holding": 60, "n_paths": 20000, "seed": 7,
+                      "profit_target": 3.0, "max_stop_loss": 4.0}}
+
+
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else ""
     makers = {"pbo": pbo_example, "costs": costs_example, "robustness": robustness_example,
@@ -838,7 +873,8 @@ if __name__ == "__main__":
               "importance": feature_importance_example,
               "tuning": tuning_example,
               "bet_sizing": bet_sizing_example,
-              "pitfalls": backtest_pitfalls_example}
+              "pitfalls": backtest_pitfalls_example,
+              "otr": synthetic_backtest_example}
     if which == "trades":
         sys.stdout.write(trades_csv() + "\n")
         sys.exit(0)

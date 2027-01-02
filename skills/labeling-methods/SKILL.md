@@ -46,7 +46,7 @@ A label is a claim about what happened after a decision. If it doesn't match the
 | [1,0,1], [1,0,0] | Less realistic: losses are ignored |
 | [0,1,0], [0,0,0] | Illogical; the helper refuses them |
 
-**Choose the settings from the strategy's risk rules before testing.** Every barrier width, horizon and threshold you try is a trial (`selection-bias-check`).
+**Choose the settings from the strategy's risk rules before testing.** Every barrier width, horizon and threshold you try is a trial (`selection-bias-check`). To derive profit-taking and stop-loss widths from a fitted process instead of from history, use `backtest-on-synthetic-data` (ch. 13).
 
 ## 2. Minimal input (copy and edit)
 

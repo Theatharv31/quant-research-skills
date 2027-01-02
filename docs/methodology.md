@@ -19,6 +19,7 @@ An assistant working on a backtest rarely gets the arithmetic wrong. The errors 
 | Wrong tuning | Hyper-parameters chosen by accuracy when positions are sized by probability, on leaky folds, or reported at the search's best CV score | `hyperparameter-tuning` |
 | Wrong sizing | Full-size bets from uncalibrated probabilities, positions that churn with every new forecast, or limit prices from code that is wrong for sells | `bet-sizing` |
 | Backtest used as a research tool | A backtest rerun and changed until it looks good, with the count of tries lost; a profit carried by a few days or one instrument | `backtest-pitfalls` |
+| Exit levels fitted to history | Profit-taking and stop-loss chosen as the best of a grid on the one historical path | `backtest-on-synthetic-data` |
 | Wrong clock | A feature uses a bar, print or revision that wasn't published yet | `point-in-time-audit` |
 | Wrong denominator | The best of many variants is reported as if it were the only one | `selection-bias-check` |
 | Wrong benchmark | Market direction is read as skill; long vs short conclusions reflect the regime | `edge-attribution` |
@@ -191,6 +192,15 @@ Follows López de Prado (2018), ch. 11. Checked against scipy's normal quantile 
 - **Review:** 21 fixed checks, each with its source in ch. 11 and the skill that tests it; true passes, false fails, null or missing is not checked. `run_next` lists the skills of the failed and unchecked items, once each, in check order.
 - **Trials:** V is the sample variance (n − 1) of the trials' per-period Sharpe ratios; E[max SR] = √V ((1 − γ) Φ⁻¹(1 − 1/N) + γ Φ⁻¹(1 − 1/(N e))), Φ⁻¹ from `statistics.NormalDist`; rank = 1 + the number of trials with a higher Sharpe ratio.
 - **PnL:** the k best periods are the k largest values (ties in input order), k = ⌈share · n⌉; best periods to zero is the smallest k with total − (sum of the k largest) ≤ 0. Sharpe ratios per period, sample standard deviation.
+
+### Optimal trading rules (`otr.py`)
+
+Follows López de Prado (2018), ch. 13. The fit was checked against numpy least squares (exact), and the simulated Sharpe ratios against an independent numpy simulation of 200,000 paths, within four combined standard errors (480 comparisons, 0 outside; largest z = 2.67). The book's 25 cases were reproduced with its own conventions (see the skill, section 6).
+
+- **Fit:** φ = Σ X(Y − Z) / Σ X², the least-squares fit of (13.5) with no intercept; σ = standard deviation (n − 1) of Y − Z − φX. `phi_book` = cov[Y, X] / cov[X, X] as printed in (13.7). A missing forecast is estimated per series as a / (1 − b) from P_t = a + b P_{t−1}.
+- **Paths:** P_t = (1 − φ)E₀ + φP_{t−1} + σε_t from P₀ = entry, ε from Python's `random.Random(seed).gauss`; π_t = side · (P_t − P₀), t = 1 … max_holding.
+- **Exits:** for each path, the first step at which π_t ≥ each profit level and π_t ≤ −each stop level, found in one pass over sorted levels; a node exits at the earlier of the two, or at max_holding; the exit value is π at that step.
+- **Scores:** mean, sd (n − 1), Sharpe ratio = mean/sd per trade, standard error √((1 − γ₃SR + (γ₄ − 1)/4 · SR²)/n) with sample skewness γ₃ and kurtosis γ₄; near-optimal = nodes with SR ≥ best − 2 · se(best). Ties go to the smaller stop-loss, then the smaller profit-taking.
 
 ### Multiple testing (`selection.py`)
 
@@ -414,6 +424,8 @@ When a market's interval changes, `funding_schedule` splits time into segments [
 - E. O. Thorp (2006). The Kelly Criterion in Blackjack, Sports Betting, and the Stock Market. *Handbook of Asset and Liability Management*, vol. 1, Elsevier.
 - A. P. Dempster, N. M. Laird, D. B. Rubin (1977). Maximum Likelihood from Incomplete Data via the EM Algorithm. *Journal of the Royal Statistical Society, Series B*, 39(1).
 - D. H. Bailey, J. M. Borwein, M. López de Prado, Q. J. Zhu (2014). Pseudo-Mathematics and Financial Charlatanism: The Effects of Backtest Overfitting on Out-of-Sample Performance. *Notices of the American Mathematical Society*, 61(5).
+- P. Carr, M. López de Prado (2014). Determining Optimal Trading Rules without Backtesting. arXiv:1408.1159.
+- A. Lipton, M. López de Prado (2020). A Closed-Form Solution for Optimal Ornstein–Uhlenbeck Driven Trading Strategies. *International Journal of Theoretical and Applied Finance*, 23(8).
 - L. Breiman (2001). Random Forests. *Machine Learning*, 45(1).
 - A. Krogh, J. Vedelsby (1995). Neural Network Ensembles, Cross Validation, and Active Learning. *Advances in Neural Information Processing Systems*, 7.
 - D. A. Dickey, W. A. Fuller (1979). Distribution of the Estimators for Autoregressive Time Series with a Unit Root. *Journal of the American Statistical Association*, 74(366).

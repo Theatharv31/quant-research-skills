@@ -49,7 +49,8 @@ jobs:
                    feature-importance:importance:feature-importance \
                    hyperparameter-tuning:tuning:hyperparameter-tuning \
                    bet-sizing:bet_size:bet-sizing \
-                   backtest-pitfalls:pitfalls:backtest-pitfalls; do
+                   backtest-pitfalls:pitfalls:backtest-pitfalls \
+                   backtest-on-synthetic-data:otr:backtest-on-synthetic-data; do
             IFS=: read -r skill script example <<< "$s"
             python -I "skills/$skill/scripts/$script.py" < "examples/$example.json" > /dev/null
           done
@@ -76,6 +77,7 @@ jobs:
           python -I examples/generate.py tuning | cmp - examples/hyperparameter-tuning.json
           python -I examples/generate.py bet_sizing | cmp - examples/bet-sizing.json
           python -I examples/generate.py pitfalls | cmp - examples/backtest-pitfalls.json
+          python -I examples/generate.py otr | cmp - examples/backtest-on-synthetic-data.json
       - name: Plugin manifest lists every skill
         run: |
           python -I - <<'PY'
